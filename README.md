@@ -236,6 +236,21 @@ under 1% on the rms and 6% on the EWMAs and no book's Sharpe by more
 than 0.02: a Sharpe-0.3 sleeve keeps s²/12 of its variance in its mean,
 and 0.3² is nothing.
 
+Section 25 names the month — March 2020, sixty months back from the
+estimate that went into April 2025 — and sets the EWMA by the weight on
+it. The weight is λ with a label, and the rows move one way along it;
+what the label adds is a ceiling, 0.61% at sixty months back, a third
+of what a 60-month window puts there, and a second root. Every weight
+under the ceiling is reached by two decays, and the other one for the
+mean-age EWMA's 0.19% has a 315-month half-life: a constant 3× with a
+slow tilt, which cut nothing after April and is the best sleeve in the
+file at +1.28, a hundredth under the sleeve unsized. The same four
+estimators through 2020 keep the 2025 ranking, the mean-age cutting
+deepest everywhere, and no sized sleeve at any window beats the raw
+year's +0.98; through 2022, a year with no loss in it, what moved the
+estimates was 2021 leaving — the window dropped December 2021 and
+re-levered 43% after a June that was half an ordinary month.
+
 [RESULTS.md](RESULTS.md) has the tables, the t-statistic that says in advance
 which of those two regimes you are in, and the check that matters: the overlap
 window contains no 2008 and no March 2020, which inflates the volatility sleeve's
@@ -252,6 +267,8 @@ python -m pytest -q                 # 410 passed
 python multi_strategy.py            # allocate across the sleeves, the headline result
 python holdout.py                   # the thirteen months the main study never saw, and the window sweep
 python holdout.py --estimator       # the sleeve sized on a root mean square and an EWMA, written beside the rest
+python holdout.py --age             # the EWMA set by the mean age instead, and the momentum sleeve on the same estimators
+python holdout.py --month           # the EWMA set by the weight on March 2020, and the four estimators through 2020 and 2022
 
 # the allocator
 python run_optimization.py          # frontier, walk-forward, Black-Litterman, costs

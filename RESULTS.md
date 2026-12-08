@@ -2479,7 +2479,257 @@ cut in a sample where the month after April was another April, and this
 one had the opposite; and the third thing an exponential could be set by
 — the weight on a chosen month, March 2020 or October 2024 — is a
 backtest of where the big months sit, which is the thing none of these
-estimators is allowed to know.
+estimators is allowed to know (section 25 names the month anyway, and
+finds the weight is λ with a label: it adds a ceiling and a second root,
+and the second root is the best sleeve in the file because it does not
+size).
+
+### 25. Name the month, and find the weight on it is λ with a label — it adds a ceiling no exponential crosses and a second root that does not decay, and the second root is the best sleeve in the file because it does not size; in the sleeve's other V, 2020, every estimator at every window is below the unsized sleeve too, and in 2022 the cuts were the months going out
+
+Reproduce with: `python holdout.py --month` (written beside sections 19–24
+in the same results file, without re-running them; the four estimators'
+holdout rows are re-run and checked against sections 23 and 24's to the
+digit)
+
+Section 24 closed on the third thing an exponential could be set by: the
+weight it puts on a chosen month, which it called a backtest of where
+the big months sit. This runs it anyway, with the month named. The
+estimate that went into April 2025 was made at the close of March 2025,
+and March 2020 is sixty months back from there; `ewma_lambda(match=
+"month", lag=60, weight=...)` solves (1 − λ)λ<sup>60</sup> = weight for
+λ, and the sleeve runs at a sweep of weights on that one month at the
+10% / 10× setting of sections 23 and 24, allocator at 24 months, the
+recursion seeded on 36 months as before. The function itself has two
+things in it that the sweep then reads. The weight on a month L back
+rises with λ from zero, peaks at λ = L/(L + 1) at L<sup>L</sup>/(L + 1)
+<sup>L+1</sup>, and falls back to zero, so it has a ceiling, and every
+weight under the ceiling is reached by two decays, one each side of the
+peak (`branch="steep"` or `"flat"`). Then the same four estimators —
+sample std, rms window, newest-weight EWMA, mean-age EWMA — are run
+through the sleeve's other years and read the way sections 23 and 24
+read April 2025: the worst month of the span, the leverage into it, the
+cut after it, the Sharpe over it (`stress_sweep`). 2020 holds the
+sleeve's worst month and 2022 is the year it made nothing. The sleeve
+alone: the pairs book starts in 2021 and the allocator's window closes
+in 2023, so no book existed to cut anything in either year. Five
+predictions, written first: (1) the ceiling at 60 months back is 0.61%,
+at λ = 60/61 — a third of the 1/60 a 60-month window gives its oldest
+month — and that λ is section 23's 60-month EWMA's 59/60 to the third
+decimal, so the ceiling row is that row within 0.1×, two points and
+0.05 of Sharpe; and the second decay that reaches the mean-age EWMA's
+0.19% is above 0.997, a half-life over twenty years, so the weight on a
+chosen month does not pin an estimator; (2) on the steep side the
+weight is λ with a different name, so leverage into April falls with
+it, the cut falls, the holdout Sharpe rises, at every step; the two
+weights sections 23 and 24 set by accident, 0.51% and 0.19%, give back
+their 36-month rows to the digit, and 0.05% lands within 0.3×, five
+points and 0.10 of section 24's mean-age row at 24 months, whose λ it
+is to the third decimal; (3) 2020 is the sleeve's other V — one month
+and nine up months — so it keeps the 2025 ranking at 24 and 36, the
+newest-weight EWMA best of the kept-mean rows and the mean-age worst;
+the mean-age cuts deepest after March at every window and the
+newest-weight least, and at 36 the newest-weight goes in lowest because
+it still has 2015 and 2011; (4) 2022 is not a stress year: its worst
+month, June at −0.48%, is under one ordinary month of every estimator's
+estimate at every window, so the cut after it is under three points
+everywhere; what separates the rows is what they remember of March
+2020, so at 36 the window runs the lowest mean leverage, both EWMAs
+above it by more than 10% and within 10% of each other; (5) a flat year
+is a flat year at any leverage: the raw 2022 is a Sharpe near 1.1, half
+the sleeve's history, every row at 24, 36 and 60 is within 0.3 of it,
+and at 12 months the sample std's leverage is within 30% of flat across
+the year while the rms sleeve's more than doubles, because 2021's
+twelve similar wins had a mean the std never saw and a dispersion like
+2022's — so the std's 2022 Sharpe at 12 is within 0.1 of the raw.
+
+Two held whole. Two held on three letters of four. One failed on both
+letters, and the way it failed is the half of the section that was not
+in the arithmetic.
+
+**The weight on March 2020, 10% / 10×, seeded on 36** — the decay it
+solves to, the half-life, the leverage into April, the scaled April,
+the sleeve's own cut and the multiplier it was made from, April in
+ordinary months of the estimate going in, the holdout Sharpe, and the
+allocator's HRP cut as a share of its weight. The three rows the file
+already had are named; the last row is the same weight from the flat
+side:
+
+| row | weight | λ | half-life | in | April | cut | × | k | Sharpe | HRP cut |
+|---|---|---|---|---|---|---|---|---|---|---|
+| 0.05% | 0.050% | 0.9186 | 8.2 mo | 5.9× | −13.1% | 38% | 1.61 | 21 | +0.74 | 48% |
+| 0.10% | 0.100% | 0.9321 | 9.9 | 5.8× | −12.8% | 33% | 1.50 | 20 | +0.80 | 49% |
+| mean-age at 36 | 0.193% | 0.9459 | 12.5 | 5.5× | −12.2% | 28% | 1.38 | 18 | +0.89 | 49% |
+| 0.30% | 0.300% | 0.9564 | 15.5 | 5.2× | −11.6% | 22% | 1.29 | 16 | +0.97 | 49% |
+| 0.40% | 0.400% | 0.9641 | 18.9 | 5.0× | −11.1% | 18% | 1.22 | 15 | +1.03 | 48% |
+| newest at 36 | 0.512% | 0.9722 | 24.6 | 4.8× | −10.6% | 14% | 1.16 | 13 | +1.10 | 47% |
+| ceiling | 0.608% | 0.9836 | 41.9 | 4.4× | −9.7% | 7% | 1.08 | 11 | +1.19 | 44% |
+| mean-age, flat root | 0.193% | 0.9978 | 315 | 3.0× | −6.7% | 0% | 1.00 | 5 | **+1.28** | 33% |
+
+The multiplier is the recursion on every row, √(λ + (1 − λ)k) to the
+digit. The raw sleeve's holdout Sharpe is +1.29.
+
+**2020** — the same four estimators through the sleeve's worst year,
+the leverage into March 2020, the cut after it, March in ordinary months
+of the estimate going in, and the Sharpe over the twelve months. The
+raw sleeve's 2020 Sharpe is +0.98, March −2.70%, April to December
++8.0%:
+
+| window | std in | cut | k | Sharpe | rms in | cut | k | Sharpe | ewma in | cut | k | Sharpe | age in | cut | k | Sharpe |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| 6 mo | 4.6× | 51% | 18 | +0.37 | 4.6× | 49% | 18 | +0.17 | 4.9× | 52% | 21 | +0.10 | 4.7× | **60%** | 19 | +0.08 |
+| 12 mo | 5.4× | 46% | 25 | **−0.05** | 5.2× | 42% | 24 | +0.09 | 5.1× | 40% | 23 | +0.24 | 4.9× | 51% | 21 | +0.11 |
+| 24 mo | 5.8× | 36% | 29 | +0.30 | 5.2× | 29% | 24 | +0.42 | 5.1× | 28% | 23 | +0.46 | 5.1× | 40% | 23 | +0.25 |
+| 36 mo | 6.0× | 30% | 32 | +0.36 | 5.4× | 23% | 25 | +0.50 | 4.9× | 20% | 21 | +0.61 | 5.1× | 32% | 23 | +0.37 |
+| 60 mo | 5.7× | 20% | 28 | +0.62 | 4.9× | 14% | 21 | +0.72 | 4.4× | 11% | 17 | **+0.77** | 5.0× | 23% | 22 | +0.55 |
+
+**2022** — the leverage into June 2022, the worst month of the year at
+−0.48%, the change in leverage after it (a negative cut is a re-lever),
+June in ordinary months, the Sharpe over the year, the mean leverage
+across it and the largest over the smallest. The raw sleeve's 2022
+Sharpe is +1.09:
+
+| window | std in | cut | k | Sharpe | mean | max/min | rms in | cut | k | Sharpe | mean | max/min | ewma in | cut | k | Sharpe | mean | max/min | age in | cut | k | Sharpe | mean | max/min |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| 6 mo | 5.3× | −4% | 0.8 | +1.09 | 6.0× | 1.53 | 4.4× | **−30%** | 0.5 | +1.17 | 5.5× | 2.10 | 4.2× | −5% | 0.5 | +1.05 | 4.5× | 1.85 | 4.8× | −6% | 0.6 | +1.06 | 5.4× | 2.38 |
+| 12 mo | 6.3× | **10%** | 1.1 | +1.04 | 5.9× | 1.14 | 4.4× | −7% | 0.5 | +1.04 | 4.4× | 1.80 | 3.6× | −3% | 0.4 | +1.07 | 3.7× | 1.41 | 4.1× | −4% | 0.5 | +1.06 | 4.4× | 1.78 |
+| 24 mo | 5.5× | 7% | 0.8 | +0.97 | 4.7× | 1.76 | 3.3× | 1% | 0.3 | +1.04 | 3.3× | 1.39 | 3.5× | −1% | 0.3 | +1.08 | 3.6× | 1.19 | 3.6× | −3% | 0.4 | +1.07 | 3.7× | 1.39 |
+| 36 mo | 3.6× | 2% | 0.4 | +1.09 | 3.6× | 1.03 | 3.1× | 0% | 0.3 | +1.09 | 3.1× | 1.03 | 3.6× | −1% | 0.4 | +1.09 | 3.6× | 1.12 | 3.5× | −2% | 0.3 | +1.08 | 3.6× | 1.25 |
+| 60 mo | 4.2× | 1% | 0.5 | +1.09 | 4.2× | 1.04 | 3.6× | 0% | 0.4 | +1.09 | 3.6× | 1.01 | 3.7× | −1% | 0.4 | +1.09 | 3.7× | 1.07 | 3.6× | −1% | 0.4 | +1.08 | 3.6× | 1.14 |
+
+**Prediction 1 held, and the second root is the finding.** The ceiling
+at sixty months back is 0.608% at λ = 0.9836, against 1.667% for the
+window: an exponential that reaches sixty months cannot put a third of
+what a sixty-month window puts on its last month, because to carry that
+month at all it has to carry everything since at more. The ceiling row
+is section 23's 60-month EWMA — 4.4× against 4.4×, 7% against 8%, +1.19
+against +1.18 — since 60/61 and 59/60 are the same decay. And the flat
+root of the mean-age EWMA's 0.19% is λ = 0.9978: a 315-month half-life,
+0.22% on the month coming in, and an estimate that is the sleeve's mean
+square since 2010 with a slow tilt to recent years. It went into April
+at 3.0×, cut nothing after it (0.5%), ran every one of the thirteen
+months between 2.98× and 3.02×, and its holdout Sharpe is +1.28 — above
+every row on every sweep in sections 21 to 24, and one hundredth under
+the unsized sleeve's +1.29. Two decays put 0.19% on March 2020. One is
+the worst sleeve on section 24's sweep and the other is the best in the
+file, and the second is best because it is not sizing: 3× is a number,
+not a rule.
+
+**Prediction 2 held whole.** Leverage 5.9 / 5.8 / 5.5 / 5.2 / 5.0 / 4.8
+/ 4.4×, cut 38 / 33 / 28 / 22 / 18 / 14 / 7%, Sharpe 0.74 / 0.80 / 0.89
+/ 0.97 / 1.03 / 1.10 / 1.19 — one way along the weight at every step.
+The 0.512% row is section 23's newest-weight EWMA at 36 and the 0.193%
+row is section 24's mean-age EWMA at 36, both to the ninth decimal on
+the cut, the leverage and the Sharpe, through a λ that was solved by
+bisection rather than written down. The 0.05% row's λ is 0.9186 and the
+mean-age EWMA's at 24 months is 0.92, and the rows are 5.9× / 38% /
++0.74 against 5.9× / 37% / +0.74. Which is the plain statement of what
+the label is: the sleeve does not know which month its λ was set by.
+The HRP column barely moves — 48 / 49 / 49 / 49 / 48 / 47 / 44% — for
+section 24's reason: an exponential sleeve is nearly the same series at
+every decay, and the allocator cuts it by the share April is of what it
+had seen.
+
+**Prediction 3 held on three letters of four, and the fourth failed at
+6 months the way section 23's did.** At 24 and 36 the kept-mean rows
+rank newest-weight, rms, mean-age in 2020 as they did in 2025: +0.46 /
++0.42 / +0.25 and +0.61 / +0.50 / +0.37 against 2025's +0.98 / +0.84 /
++0.74 and +1.10 / +0.87 / +0.89. The mean-age cut deepest after March at
+all five windows, 60 / 51 / 40 / 32 / 23% — its k is the highest of
+the three at one window only, its weight on the month is twice the
+window's at all of them. The
+newest-weight went into March at 36 lowest of the four, 4.9× against
+5.4 / 5.1 / 6.0, with k 21 against the window's 25: it still had
+September 2015 (+2.03%, the decade's biggest month on the mean square)
+at 0.6% of its weight and August 2011 (−1.36%) at 0.2%. But it did
+not cut least at 6 months: 52% against the window's 49%. Going into
+March the six-month window is September 2019 to February 2020, rms
+0.63% a month; the EWMA has a third of its weight past that edge, on
+March to August 2019 at 0.47%, so it went in at 4.9× against 4.6×, March
+was 21 of its ordinary months against 18, and it cut harder. Section
+23's prediction 4 found the same thing at the same window for the same
+reason — at 6 months the exponential's tail is the quiet months before
+the window, and a quieter tail is a higher leverage in. What the
+section did not predict is the row above all of these. The sample std
+at 12 months went into January 2020 at 7.2×, on a 2019 of twelve months
+between −0.59% and +0.85% whose sample std is 1.38% a year against an
+rms of 1.80%, was at 5.4× by March, took −14.5%, cut 46%, and its 2020
+Sharpe is −0.05 on a year the raw sleeve made +0.98 and +8.0% after
+March. And no sized sleeve beat the unsized one: the best 2020 row is
++0.77 at 60 months on the newest-weight EWMA, against +0.98. In 2025 it
+is +1.22 against +1.29. In both V years, at every window on every
+estimator, sizing on the sleeve's own history cost Sharpe, and the
+estimators differ in how much.
+
+**Prediction 4 failed on both letters, and the mechanism is the one
+section 23 wrote down for the rms.** k is under one in nineteen cells of
+twenty — June 2022 is 0.3 to 0.6 of an ordinary month on the three
+kept-mean estimators, 0.4 to 0.8 on the sample std at four windows —
+and 1.09 on the one: the std at 12 months, which measures June against
+the dispersion of a window whose mean was +0.5%, so a −0.48% month is a full ordinary month to it and the window's
+mean fell when it came in. That is the 10% cut at 12 months on the std,
+with the rms at the same window re-levering 7%. And the cuts are not
+cuts. The rms at 6 months re-levered by 43% after June: the window
+going in was December 2021 to May 2022, and when June came in at 0.5
+ordinary months December 2021 went out at 3.0 of them (+1.14%, the
+sleeve's last big month of 2021), and 1 + (0.53 − 2.98)/6 is 0.59, a
+multiplier of 0.77 to the digit. Nothing happened in June 2022; the
+window dropped December. In a year without a loss to react to, what
+moves a window's estimate is what leaves it, and the four rows at 6 and
+12 months are stories about late 2021. The second half held: at 36
+months the window ran 2022 at 3.1× against 3.6× and 3.6× for the two
+EWMAs, 17% and 14% under them and 2% apart, because it holds March 2020
+at 2.8% of its weight and 24% of its estimate through the whole year,
+and the EWMAs had decayed it to 1.5% and 1.7% by January and 1.1% and
+0.9% by December, 13 to 16% of theirs.
+
+**Prediction 5 held on three letters of four.** Raw 2022 Sharpe +1.09
+(the prediction said near 1.1). At 24, 36 and 60 the twelve rows sit
+between +0.97 and +1.09, and at 36 and 60 every estimator is +1.08 or
++1.09: at those windows the leverage path across 2022 moved by 3% to
+25%, and a year whose months are a few tenths either side of zero has
+the same Sharpe at any level. At 12 months the std's leverage ran 6.1×
+to 5.8× across the year, max over min 1.14, and its Sharpe is +1.04
+against the raw +1.09 — the 2021 window's sample std was 1.63% and the
+2022 window's 1.40%, and the mean that went from +0.82% a month to
++0.13% was never in the estimate. The rms sleeve's did not double: 3.1×
+in January to 5.5× in December, 1.79, because December's window still
+holds December 2021; it is 7.1× in January 2023 when that month leaves,
+2.3× January 2022's. The sleeve that kept the mean saw 2021 leave one
+month at a time and re-levered by it; the sleeve that threw the mean
+away never had 2021 and ran the year at twice the leverage, 5.9× to
+4.4× on the mean, which is the same Sharpe on a flat year and a June at
+−3.0% against −2.1%.
+
+So: the weight on a chosen month is λ with a label, and what the label
+adds is the ceiling and the second root. No exponential reaching sixty
+months back can put more than 0.6% on the month there, and the row at
+the ceiling is section 23's 60-month row. Every weight under the
+ceiling is two decays, and for the mean-age EWMA's 0.19% the other one
+is a 315-month half-life — a constant 3× with a slow tilt — which is the
+best sleeve on any sweep in this file at +1.28, a hundredth under the
+sleeve unsized. The pattern in sections 21 through 24, Sharpe rising
+with memory, ends where memory is everything: in a sample of one loss
+and one recovery the right amount of reaction to the loss is none, and
+the longest memory is the closest thing to none the sweep contained.
+2020 is the same sample twice: the same ranking at the long windows,
+the mean-age cutting deepest everywhere, and no estimator at any window
+above the unsized sleeve's +0.98. 2022 has nothing in it to react to,
+and what the estimators did there was drop 2021 — the window on a
+schedule, the EWMAs on a curve, and the sample std not at all, because
+it never held the part of 2021 that left.
+
+What this does not do: the stress rows are the sleeve alone, with no
+allocator behind them, because no allocator existed in 2020 or 2022;
+the flat root's 3× is a level read off the sleeve's whole tape, and a
+level is a choice, not an estimate — its +1.28 is section 15's view,
+not a rule a desk could have set in 2010; the three stretches are two
+V's and a flat year, and the sleeve's history has the other shape too —
+September, October and November 2008 at −1.98%, −1.18% and −1.51%, three
+losses in a row, the sample the mean-age cut is built for — but only the
+6- and 12-month frames reach back that far, and this section did not
+run them; and sixty months is one lag. The month-matched row is a
+backtest of where the big month sits, as section 24 said, and what it
+found by running it is that the sleeve cannot tell.
 
 ### What this does not establish
 

@@ -643,3 +643,213 @@ def test_the_age_sweep_runs_both_arms_scores_the_five_and_writes_beside_section_
     assert json.dumps(written["estimator_sweep"], sort_keys=True) == json.dumps(json.loads(json.dumps(saved, default=float)), sort_keys=True)
     assert set(written["age_sweep"]["settings"]) == {"10% / 10x"}
     assert written["age_verdicts"]["by_setting"]["10% / 10x"]["section_23_rows_reproduced"] == {"rms": True, "ewma": True}
+
+
+# ---------- section 25: set the decay by one month, and run the other years ----------
+
+from holdout import (MONTH_LAG, STRESS_ORDER, exact_multiplier, month_sweep, month_verdicts, month_weights,
+                     print_month, stress_sweep)
+from multi_strategy import ewma_month_vol, ewma_month_weight, ewma_weight_ceiling
+
+
+def test_the_weight_on_a_chosen_month_has_a_ceiling_and_two_decays_under_it():
+    for lag in (12, 60):
+        ceiling, peak = ewma_weight_ceiling(lag)
+        assert peak == pytest.approx(lag / (lag + 1))
+        assert ceiling == pytest.approx(lag ** lag / (lag + 1) ** (lag + 1))
+        # about 1 / (e (lag + 1)), and nothing on either side reaches it
+        assert ceiling == pytest.approx(1 / (np.e * (lag + 1)), rel=0.05)
+        for lam in (0.5, 0.9, peak - 0.01, peak + 0.01, 0.999):
+            assert ewma_month_weight(lam, lag) <= ceiling
+        # every weight under it is reached twice, once each side of the peak,
+        # and the steep root is the one with the shorter memory
+        for weight in (ceiling / 10, ceiling / 2, ceiling * 0.99):
+            steep = ewma_lambda(36, "month", lag=lag, weight=weight)
+            flat = ewma_lambda(36, "month", lag=lag, weight=weight, branch="flat")
+            assert steep < peak < flat
+            assert ewma_month_weight(steep, lag) == pytest.approx(weight, rel=1e-12)
+            assert ewma_month_weight(flat, lag) == pytest.approx(weight, rel=1e-12)
+        # at the ceiling both roots are the peak
+        assert ewma_lambda(36, "month", lag=lag, weight=ceiling) == pytest.approx(peak, abs=1e-6)
+    # the two decays sections 23 and 24 used are the steep roots of their own weights
+    for match in ("newest", "age"):
+        lam = ewma_lambda(36, match)
+        assert ewma_lambda(36, "month", lag=60, weight=ewma_month_weight(lam, 60)) == pytest.approx(lam, abs=1e-12)
+    # the mean-age EWMA's 0.19% on March 2020 is also reached by a decay with
+    # a half-life over twenty years, which is nearly no decay at all
+    flat = ewma_lambda(36, "month", lag=60, weight=ewma_month_weight(ewma_lambda(36, "age"), 60), branch="flat")
+    assert -np.log(2) / np.log(flat) > 240
+    with pytest.raises(ValueError):
+        ewma_lambda(36, "month", lag=60, weight=0.02)      # above the ceiling
+    with pytest.raises(ValueError):
+        ewma_lambda(36, "month", lag=60)                   # no weight
+    with pytest.raises(ValueError):
+        ewma_lambda(36, "month", lag=60, weight=0.001, branch="middle")
+
+
+def test_the_month_matched_ewma_is_ewma_vol_at_the_decay_it_solves_to():
+    idx = pd.date_range("2010-01-31", periods=200, freq="ME")
+    x = pd.Series(np.random.default_rng(3).normal(0.004, 0.010, 200), index=idx)
+    newest = ewma_month_weight(ewma_lambda(36, "newest"), 60)
+    pd.testing.assert_series_equal(ewma_month_vol(x, 36, lag=60, weight=newest), ewma_vol(x, 36), rtol=1e-12)
+    pd.testing.assert_series_equal(ewma_month_vol(x, 36, lag=60, weight=newest),
+                                   ewma_vol(x, 36, match="month", lag=60, weight=newest))
+    # the window only seeds: two seeds, one decay, and the estimates converge
+    a = ewma_month_vol(x, 12, lag=60, weight=0.002)
+    b = ewma_month_vol(x, 36, lag=60, weight=0.002)
+    assert a.isna().sum() == 12 and b.isna().sum() == 36
+    assert abs(a.iloc[-1] / b.iloc[-1] - 1) < 1e-3
+    assert abs(a.iloc[40] / b.iloc[40] - 1) > 1e-3
+    # and the shock multiplier is the recursion at that decay
+    lam = ewma_lambda(36, "month", lag=60, weight=0.002)
+    shocked = x.copy()
+    shocked.iloc[150] = -0.05
+    before, after = ewma_month_vol(shocked, 36, lag=60, weight=0.002).iloc[150:152]
+    k = 0.05 ** 2 / (before ** 2 / 12)
+    assert after / before == pytest.approx(np.sqrt(lam + (1 - lam) * k))
+    assert exact_multiplier("ewma_month", 36, k, 0.0, {"lag": 60, "weight": 0.002}) == pytest.approx(after / before)
+    assert exact_multiplier("std", 36, k, 0.0) is None
+    assert exact_multiplier("rms", 36, k, 2.0) == pytest.approx(np.sqrt(1 + (k - 2) / 36))
+    assert exact_multiplier("ewma", 36, k, 2.0) == pytest.approx(np.sqrt((35 + k) / 36))
+
+
+def test_frames_and_the_sweep_hand_the_decay_to_the_vol_sleeve_and_nothing_else(monkeypatch):
+    volcarry, shipped, first_new = _patch(monkeypatch)
+    volcarry.iloc[-9] = -0.06
+    since = f"{first_new:%Y-%m-01}"
+    decay = {"lag": 60, "weight": 0.002}
+    fr = frames(volcarry, estimator="ewma_month", estimator_kwargs=decay)
+    v = volcarry.copy()
+    v.index = v.index.to_period("M").to_timestamp("M")
+    pd.testing.assert_frame_equal(fr["volcarry"], vol_targeted(v, ewma_month_vol(v, 36, **decay), 0.10))
+    base = frames(volcarry)
+    pd.testing.assert_frame_equal(fr["xsmom"], base["xsmom"])
+    pd.testing.assert_frame_equal(fr["statarb"], base["statarb"])
+    # without kwargs the shipped frames are untouched
+    pd.testing.assert_frame_equal(frames(volcarry, estimator="std", estimator_kwargs=None)["volcarry"], base["volcarry"])
+    sweep = sleeve_window_sweep(volcarry, windows=(36,), lookback=12, holdout_from=since, cap=10.0,
+                                estimator="ewma_month", estimator_kwargs=decay)
+    assert sweep["estimator_kwargs"] == decay
+    r = sweep["windows"]["36"]
+    assert r["predicted_multiplier_exact"] == pytest.approx(r["vol_multiplier"], rel=1e-6)
+    lam = ewma_lambda(36, "month", **decay)
+    assert r["predicted_multiplier_exact"] == pytest.approx(np.sqrt(lam + (1 - lam) * r["worst_in_ordinary_months_own_estimate"]))
+    # a sweep without kwargs records none, and its rows are the old rows
+    plain = sleeve_window_sweep(volcarry, windows=(36,), lookback=12, holdout_from=since, cap=10.0, estimator="ewma")
+    assert plain["estimator_kwargs"] == {}
+    pinned = sleeve_window_sweep(volcarry, windows=(36,), lookback=12, holdout_from=since, cap=10.0,
+                                 estimator="ewma_month",
+                                 estimator_kwargs={"lag": 60, "weight": ewma_month_weight(ewma_lambda(36, "newest"), 60)})
+    assert pinned["windows"]["36"]["own_cut"] == pytest.approx(plain["windows"]["36"]["own_cut"], rel=1e-9)
+    assert pinned["windows"]["36"]["sleeve"]["sharpe"] == pytest.approx(plain["windows"]["36"]["sleeve"]["sharpe"], rel=1e-9)
+
+
+def test_the_month_weights_are_sorted_and_name_the_three_rows_the_file_already_has():
+    rows = month_weights(60, 36, (0.0005, 0.004))
+    labels = [r["label"] for r in rows]
+    assert labels == ["0.05%", "mean-age at 36", "0.40%", "newest at 36", "ceiling", "mean-age at 36, flat"]
+    steep = [r for r in rows if r["branch"] == "steep"]
+    assert [r["weight"] for r in steep] == sorted(r["weight"] for r in steep)
+    assert all(b["lam"] > a["lam"] for a, b in zip(steep, steep[1:]))
+    by = {r["label"]: r for r in rows}
+    assert by["mean-age at 36"]["lam"] == pytest.approx(ewma_lambda(36, "age"), abs=1e-12)
+    assert by["newest at 36"]["lam"] == pytest.approx(ewma_lambda(36, "newest"), abs=1e-12)
+    assert by["ceiling"]["lam"] == pytest.approx(60 / 61, abs=1e-6)
+    assert by["mean-age at 36, flat"]["weight"] == by["mean-age at 36"]["weight"]
+    assert by["mean-age at 36, flat"]["half_life_months"] > 240
+    for r in rows:
+        assert r["newest_weight"] == pytest.approx(1 - r["lam"])
+
+
+def test_the_stress_rows_read_a_span_on_the_sleeve_alone_and_give_back_the_sweeps_numbers(monkeypatch):
+    volcarry, shipped, first_new = _patch(monkeypatch)
+    volcarry.iloc[-9] = -0.06
+    volcarry.iloc[40] = -0.05
+    since = f"{first_new:%Y-%m-01}"
+    early = (f"{volcarry.index[38]:%Y-%m-01}", f"{volcarry.index[49]:%Y-%m-%d}")
+    spans = (("early", *early), ("holdout", since, None))
+    stress = stress_sweep(volcarry, spans, windows=(6, 24), estimators=STRESS_ORDER, cap=10.0, target=0.10)
+    assert list(stress["spans"]) == ["early", "holdout"]
+    for span in stress["spans"].values():
+        assert span["raw"]["months"] == 12 if span["to"] else span["raw"]["months"] == 13
+        for w, ests in span["windows"].items():
+            assert list(ests) == list(STRESS_ORDER)
+            for est, r in ests.items():
+                assert r["worst_month_name"] == f"{volcarry.index[40] if span['to'] else volcarry.index[-9]:%Y-%m}"
+                assert r["own_cut"] == pytest.approx(1 - r["leverage_after_worst"] / r["leverage_into_worst"])
+                assert r["worst_month_return"] == pytest.approx(r["raw_worst_month_return"] * r["leverage_into_worst"])
+                assert r["leverage_range"] >= 1 and r["mean_leverage"] <= 10.0
+                if est != "std":
+                    assert r["predicted_multiplier_exact"] == pytest.approx(r["vol_multiplier"], rel=1e-6)
+                # the months after the worst one stop where the span does
+                assert abs(r["raw_return_after_worst"]) < 1 and "sharpe" in r
+    # the holdout span is the sweep's sleeve row, on the sleeve's own index
+    for est in STRESS_ORDER:
+        sweep = sleeve_window_sweep(volcarry, windows=(6, 24), lookback=12, holdout_from=since, cap=10.0, estimator=est)
+        for w in ("6", "24"):
+            mine, theirs = stress["spans"]["holdout"]["windows"][w][est], sweep["windows"][w]
+            for key in ("own_cut", "leverage_into_worst", "vol_multiplier", "worst_in_ordinary_months_own_estimate"):
+                assert mine[key] == pytest.approx(theirs[key], rel=1e-12)
+            assert mine["sharpe"] == pytest.approx(theirs["sleeve"]["sharpe"], rel=1e-12)
+            assert mine["return_after_worst"] == pytest.approx(theirs["sleeve"]["return_after_worst"], rel=1e-12)
+    # the early span has its own worst month and the rows differ from the holdout's
+    e, h = stress["spans"]["early"]["windows"]["6"]["rms"], stress["spans"]["holdout"]["windows"]["6"]["rms"]
+    assert e["worst_month_name"] != h["worst_month_name"] and e["leverage_into_worst"] != h["leverage_into_worst"]
+
+
+def test_the_month_sweep_runs_scores_the_five_and_writes_beside_section_24(monkeypatch, tmp_path, capsys):
+    volcarry, shipped, first_new = _patch(monkeypatch)
+    volcarry.iloc[-9] = -0.06
+    volcarry.iloc[40] = -0.05
+    since = f"{first_new:%Y-%m-01}"
+    setting = ("10% / 10x", 0.10, 10.0)
+    month = month_sweep(volcarry, 60, 36, (0.0005, 0.004), setting, 12, since)
+    assert month["lag"] == 60 and month["window"] == 36 and month["ceiling"]["lam"] == pytest.approx(60 / 61)
+    assert [r["label"] for r in month["rows"]][-1] == "mean-age at 36, flat"
+    for r in month["rows"]:
+        assert r["row"]["predicted_multiplier_exact"] == pytest.approx(r["row"]["vol_multiplier"], rel=1e-6)
+    early = (f"{volcarry.index[38]:%Y-%m-01}", f"{volcarry.index[49]:%Y-%m-%d}")
+    spans = (("2020", *early), ("2022", f"{volcarry.index[60]:%Y-%m-01}", f"{volcarry.index[71]:%Y-%m-%d}"),
+             ("2025 holdout", since, None))
+    stress = stress_sweep(volcarry, spans, windows=(6, 12, 24, 36), estimators=STRESS_ORDER, cap=10.0, target=0.10)
+    # without the file the checks against sections 23 and 24 are left empty
+    v = month_verdicts(month, stress)
+    assert v["sections_23_24_rows_reproduced"] is None and v["newest_row_is_section_23s"] is None
+    assert v["ceiling_is_section_23s_60_month_ewma"] is None and v["lowest_weight_near_mean_age_at_24"] is None
+    assert v["labels"] == ["0.05%", "mean-age at 36", "0.40%", "newest at 36", "ceiling"]
+    assert len(v["flat_rows"]) == 1 and v["flat_root_half_life_over_twenty_years"] is True
+    for key in ("leverage_falls_with_weight", "cut_falls_with_weight", "sharpe_rises_with_weight",
+                "ewma_best_and_age_worst_in_2020_at_long_windows", "no_stress_month_in_2022",
+                "std_leverage_flat_in_2022_at_12", "sharpe_within_0.3_of_raw_in_2022_at_long_windows"):
+        assert isinstance(v[key], bool)
+    assert set(v["ewmas_over_window_in_2022_at_36"]) == {"ewma", "ewma_age"}
+    assert v["worst_month"]["2025 holdout"] == f"{volcarry.index[-9]:%Y-%m}"
+    # with sections 23 and 24 in the file, the rows that are theirs are checked
+    windows = (6, 12, 24, 36)
+    saved = {"estimator_sweep": estimator_sweep(volcarry, (setting,), ("std", "rms", "ewma"), windows, 12, since),
+             "age_sweep": age_sweep(volcarry, (setting,), windows, 12, since)}
+    v = month_verdicts(month, stress, saved)
+    assert v["sections_23_24_rows_reproduced"] == {est: True for est in STRESS_ORDER}
+    assert v["newest_row_is_section_23s"] is True and v["age_row_is_section_24s"] is True
+    assert set(v["lowest_weight_near_mean_age_at_24"]) == {"leverage_into_within_0.3", "own_cut_within_five_points",
+                                                            "sharpe_within_tenth"}
+    assert v["ceiling_is_section_23s_60_month_ewma"] is None     # no 60-month row was saved
+    print_month(month, stress, v)
+    out = capsys.readouterr().out
+    assert "SET THE DECAY BY ONE MONTH" in out and "the predictions:" in out and "reproduced on the holdout span" in out
+    # --month writes beside what is in the file and touches nothing else
+    monkeypatch.setattr("holdout.HOLDOUT_FROM", since)
+    monkeypatch.setattr("holdout.SLEEVE_WINDOWS", windows)
+    monkeypatch.setattr("holdout.MONTH_WEIGHTS", (0.0005, 0.004))
+    monkeypatch.setattr("holdout.STRESS_SPANS", spans)
+    monkeypatch.setattr("holdout.OUT", str(tmp_path / "holdout.json"))
+    before = {"holdout_from": since, **json.loads(json.dumps(saved, default=float)), "something_else": [1, 2, 3]}
+    json.dump(before, open(tmp_path / "holdout.json", "w"))
+    holdout.main_month_only()
+    written = json.load(open(tmp_path / "holdout.json"))
+    assert written["something_else"] == [1, 2, 3]
+    for key in ("estimator_sweep", "age_sweep"):
+        assert json.dumps(written[key], sort_keys=True) == json.dumps(before[key], sort_keys=True)
+    assert set(written) == set(before) | {"month_sweep", "stress_sweep", "month_verdicts"}
+    assert written["month_verdicts"]["sections_23_24_rows_reproduced"] == {est: True for est in STRESS_ORDER}
+    assert list(written["stress_sweep"]["spans"]) == ["2020", "2022", "2025 holdout"]

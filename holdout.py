@@ -1,8 +1,9 @@
 """Thirteen months nothing in multi_strategy.py has seen.
 
-Usage:  python holdout.py              (everything, sections 19-24)
+Usage:  python holdout.py              (everything, sections 19-25)
         python holdout.py --estimator  (section 23 only, written beside the rest)
         python holdout.py --age        (section 24 only, written beside the rest)
+        python holdout.py --month      (section 25 only, written beside the rest)
 Verify with:  pytest tests/test_holdout.py
 
 Every section of multi_strategy.py ends in November 2024, because that is
@@ -49,7 +50,8 @@ import pandas as pd
 from multi_strategy import (BETA_WINDOW_MONTHS, LEVERAGE_CAP, LOOKBACK_MONTHS, MONTHS_PER_YEAR,
                             VOL_TARGET, VOL_WINDOW_MONTHS, allocators, beta_hedged,
                             estimate, market_monthly, paired_sharpe_bootstrap,
-                            ewma_age_vol, ewma_lambda, ewma_vol, performance, statarb_monthly,
+                            ewma_age_vol, ewma_lambda, ewma_month_vol, ewma_month_weight,
+                            ewma_vol, ewma_weight_ceiling, performance, statarb_monthly,
                             statarb_trailing_vol, trailing_rms_vol, trailing_vol,
                             vol_targeted, volcarry_monthly, xsmom_monthly)
 
@@ -114,12 +116,13 @@ def agreement(extended: pd.Series, shipped: pd.Series) -> dict:
 # the root mean square that keeps the mean, and the EWMA that keeps it
 # and forgets gradually
 ESTIMATORS = {"std": trailing_vol, "rms": trailing_rms_vol, "ewma": ewma_vol,
-              "ewma_age": ewma_age_vol}
+              "ewma_age": ewma_age_vol, "ewma_month": ewma_month_vol}
 
 
 def frames(volcarry: pd.Series, target: float = VOL_TARGET, window: int = VOL_WINDOW_MONTHS,
            beta_window: int = BETA_WINDOW_MONTHS, volcarry_window: int | None = None,
-           estimator: str = "std", xsmom_estimator: str = "std") -> dict:
+           estimator: str = "std", xsmom_estimator: str = "std",
+           estimator_kwargs: dict | None = None) -> dict:
     """multi_strategy.sleeve_frames with the vol sleeve handed in, so the
     only thing different from section 11 is how long that sleeve runs.
 
@@ -127,7 +130,8 @@ def frames(volcarry: pd.Series, target: float = VOL_TARGET, window: int = VOL_WI
     momentum sleeve on `window`; None is the shipped setting, both on 36.
     `estimator` is how the vol sleeve measures that window - see ESTIMATORS;
     `xsmom_estimator` is the momentum sleeve's, on the sample std unless
-    section 24 asks otherwise.
+    section 24 asks otherwise. `estimator_kwargs` go to the vol sleeve's
+    estimator - the lag and weight of section 25's month-matched EWMA.
     """
     market = market_monthly()
     xsmom = beta_hedged(xsmom_monthly(), market, beta_window)["hedged"].rename("xsmom")
@@ -136,7 +140,8 @@ def frames(volcarry: pd.Series, target: float = VOL_TARGET, window: int = VOL_WI
     volcarry = volcarry.copy()
     volcarry.index = volcarry.index.to_period("M").to_timestamp("M")
     return {"statarb": vol_targeted(statarb, statarb_trailing_vol(), target),
-            "volcarry": vol_targeted(volcarry, ESTIMATORS[estimator](volcarry, volcarry_window or window), target),
+            "volcarry": vol_targeted(volcarry, ESTIMATORS[estimator](volcarry, volcarry_window or window,
+                                                                     **(estimator_kwargs or {})), target),
             "xsmom": vol_targeted(xsmom, ESTIMATORS[xsmom_estimator](xsmom, window), target)}
 
 
@@ -396,11 +401,33 @@ def print_window_sweep(sweep: dict, verdicts: dict) -> None:
 SLEEVE_WINDOWS = (6, 12, 24, 36, 60)
 
 
+def exact_multiplier(estimator: str, window: int, k_own: float, k_out: float,
+                     estimator_kwargs: dict | None = None) -> float | None:
+    """What each kept-mean estimator's own arithmetic says its estimate
+    does after a month worth `k_own` ordinary months of it.
+
+    The rms window takes the month in and drops the one `window` back:
+    sqrt(1 + (k_own - k_out) / w). An EWMA drops nothing and its
+    multiplier is its recursion, sqrt(lam + (1 - lam) k_own): with the
+    newest month at 1/w that is sqrt((w - 1 + k) / w), with the mean age
+    matched sqrt((w - 1 + 2k) / (w + 1)), and with lam set by the weight
+    on a chosen month whatever that lam is. The sample std has no exact
+    form, because its mean moves too.
+    """
+    if estimator == "std":
+        return None
+    if estimator == "rms":
+        return float(np.sqrt(1 + (k_own - k_out) / window))
+    match = {"ewma": "newest", "ewma_age": "age", "ewma_month": "month"}[estimator]
+    lam = ewma_lambda(window, match, **(estimator_kwargs or {}))
+    return float(np.sqrt(lam + (1 - lam) * k_own))
+
+
 def sleeve_window_sweep(volcarry: pd.Series, windows=SLEEVE_WINDOWS,
                         lookback: int = LOOKBACK_MONTHS, holdout_from: str = HOLDOUT_FROM,
                         sleeve: str = "volcarry", cap: float = LEVERAGE_CAP,
                         target: float = VOL_TARGET, estimator: str = "std",
-                        xsmom_estimator: str = "std") -> dict:
+                        xsmom_estimator: str = "std", estimator_kwargs: dict | None = None) -> dict:
     """Section 20's question asked of the other dial: the window the vol
     sleeve sizes itself on, with the allocator's held at `lookback`.
 
@@ -440,14 +467,17 @@ def sleeve_window_sweep(volcarry: pd.Series, windows=SLEEVE_WINDOWS,
     `cap` and `target` are the book's, applied to every sleeve: section 22
     moves them to see what the window does when the cap is not standing
     on it. `estimator` is the vol sleeve's own, section 23's dial;
-    `xsmom_estimator` is the momentum sleeve's, section 24's.
+    `xsmom_estimator` is the momentum sleeve's, section 24's;
+    `estimator_kwargs` set section 25's month-matched EWMA, whose decay
+    does not depend on `window` at all.
     """
     out = {"holdout_from": holdout_from, "sleeve": sleeve, "lookback": lookback,
            "cap": cap, "target": target, "estimator": estimator,
-           "xsmom_estimator": xsmom_estimator, "windows": {}}
+           "xsmom_estimator": xsmom_estimator, "estimator_kwargs": dict(estimator_kwargs or {}),
+           "windows": {}}
     for window in windows:
         fr = frames(volcarry, target=target, volcarry_window=window, estimator=estimator,
-                    xsmom_estimator=xsmom_estimator)
+                    xsmom_estimator=xsmom_estimator, estimator_kwargs=estimator_kwargs)
         panel = capped_panel(fr, cap)
         own = fr[sleeve].loc[panel.index]
         leverage = own["leverage"].clip(upper=cap)
@@ -476,13 +506,8 @@ def sleeve_window_sweep(volcarry: pd.Series, windows=SLEEVE_WINDOWS,
         k_own = float(raw.loc[worst] ** 2 / var_in)
         k_out = float(out_month ** 2 / var_in)
         # an EWMA's multiplier is its own recursion: sqrt(lam + (1 - lam) k)
-        # on its own k, which is sqrt((w - 1 + k) / w) when the newest month
-        # is weighted 1/w and sqrt((w - 1 + 2k) / (w + 1)) when the mean age
-        # is matched instead
-        exact = {"std": None, "rms": float(np.sqrt(1 + (k_own - k_out) / window)),
-                 "ewma": float(np.sqrt((window - 1 + k_own) / window)),
-                 "ewma_age": float(np.sqrt(ewma_lambda(window, "age")
-                                           + (1 - ewma_lambda(window, "age")) * k_own))}[estimator]
+        # on its own k - see exact_multiplier
+        exact = exact_multiplier(estimator, window, k_own, k_out, estimator_kwargs)
         paths, held = walk_forward_paths(panel, lookback)
         part = paths.loc[holdout_from:]
         ew = part["equal weight"]
@@ -1222,6 +1247,365 @@ def print_age(sweep: dict, verdicts: dict) -> None:
             f"{est} {'yes' if ok else 'no'}" for est, ok in v["risk_based_behind_equal_weight_everywhere"].items()))
 
 
+# ---------- section 25: set the decay by the weight on a chosen month, and run the other years ----------
+
+MONTH_LAG = 60                    # March 2020, counted back from the close of March 2025 - the April 2025 estimate
+MONTH_WEIGHTS = (0.0005, 0.001, 0.003, 0.004)   # the weight on that month, beside the three the file already names
+MONTH_WINDOW = VOL_WINDOW_MONTHS  # seeds the recursion only; the decay ignores it
+STRESS_ORDER = ("std", "rms", "ewma", "ewma_age")
+# the years the sleeve has that are not 2025: 2020 holds its worst month,
+# 2022 is the year it made nothing, and the holdout is the check
+STRESS_SPANS = (("2020", "2020-01-01", "2020-12-31"), ("2022", "2022-01-01", "2022-12-31"),
+                ("2025 holdout", None, None))   # None: from HOLDOUT_FROM, to the end
+
+
+def month_weights(lag: int = MONTH_LAG, window: int = MONTH_WINDOW, weights=MONTH_WEIGHTS) -> list[dict]:
+    """The rows of the month sweep: the weights asked for, the two weights
+    sections 23 and 24 put on the month without naming it, the ceiling,
+    and the second decay that reaches section 24's weight from the flat
+    side - each with the decay it solves to."""
+    ceiling, _ = ewma_weight_ceiling(lag)
+    named = [(ewma_month_weight(ewma_lambda(window, "newest"), lag), "newest at %d" % window, "steep"),
+             (ewma_month_weight(ewma_lambda(window, "age"), lag), "mean-age at %d" % window, "steep"),
+             (ceiling, "ceiling", "steep")]
+    rows = [(w, f"{w:.2%}", "steep") for w in weights] + named
+    rows.append((named[1][0], "mean-age at %d, flat" % window, "flat"))
+    out = []
+    for weight, label, branch in sorted(rows, key=lambda r: (r[2] == "flat", r[0])):
+        lam = ewma_lambda(window, "month", lag=lag, weight=weight, branch=branch)
+        out.append({"label": label, "weight": float(weight), "branch": branch, "lam": float(lam),
+                    "newest_weight": float(1 - lam), "half_life_months": float(-np.log(2) / np.log(lam))})
+    return out
+
+
+def month_sweep(volcarry: pd.Series, lag: int = MONTH_LAG, window: int = MONTH_WINDOW,
+                weights=MONTH_WEIGHTS, setting=KEPT_MEAN[0], lookback: int = LOOKBACK_MONTHS,
+                holdout_from: str = HOLDOUT_FROM) -> dict:
+    """Section 24 closed on the third thing an exponential could be set by:
+    the weight it puts on a chosen month. This names the month - March
+    2020, sixty months back from the estimate that went into April 2025 -
+    and runs the sleeve at a sweep of weights on it, at the 10% / 10x
+    setting of sections 23 and 24, with the allocator behind it. The
+    decay is solved from the weight, so the sweep is a sweep of lambda
+    with an honest label, and what the label adds is a ceiling and a
+    second root.
+
+    Written before it ran:
+
+    1. No exponential puts more than lag^lag / (lag + 1)^(lag + 1) on the
+       month `lag` back - 0.61% at 60, at lambda = 60/61 - a third of the
+       1/60 a 60-month window gives its oldest month. That lambda is
+       section 23's 60-month EWMA's 59/60 to the third decimal, so the
+       ceiling row is that row: leverage into April within 0.1x, cut
+       within two points, holdout Sharpe within 0.05. And every weight
+       under the ceiling has a second decay on the flat side: for the
+       mean-age EWMA's 0.19% it is above 0.997, a half-life over twenty
+       years, so the weight on a chosen month does not pin an estimator.
+    2. On the steep side the weight is lambda with a different name, so
+       the rows move one way along it: leverage into April falls with the
+       weight, the sleeve's own cut falls, and its holdout Sharpe rises,
+       at every step of the sweep. The two weights sections 23 and 24 set
+       by accident, 0.51% and 0.19%, give back their 36-month rows to the
+       digit, and 0.05% lands within 0.3x, five points and 0.10 of
+       section 24's mean-age row at 24 months, whose lambda it is to the
+       third decimal.
+    """
+    rows = month_weights(lag, window, weights)
+    label, target, cap = setting
+    out = {"holdout_from": holdout_from, "lookback": lookback, "lag": lag, "window": window,
+           "setting": label, "target": target, "cap": cap,
+           "ceiling": dict(zip(("weight", "lam"), ewma_weight_ceiling(lag))), "rows": []}
+    for r in rows:
+        sweep = sleeve_window_sweep(volcarry, (window,), lookback, holdout_from, cap=cap, target=target,
+                                    estimator="ewma_month",
+                                    estimator_kwargs={"lag": lag, "weight": r["weight"], "branch": r["branch"]})
+        out["rows"].append({**r, "row": sweep["windows"][str(window)]})
+    return out
+
+
+def stress_sweep(volcarry: pd.Series, spans=STRESS_SPANS, windows=SLEEVE_WINDOWS,
+                 estimators=STRESS_ORDER, cap: float = KEPT_MEAN[0][2],
+                 target: float = KEPT_MEAN[0][1]) -> dict:
+    """The four estimators of sections 23 and 24 through the sleeve's other
+    years, read the way those sections read April 2025: the worst month of
+    the span, the leverage into it, the cut after it, and the Sharpe over
+    the span. The sleeve alone - the pairs book starts in 2021 and the
+    allocator's 24-month window closes in 2023, so no book existed in 2020
+    or 2022 to cut anything. The holdout span is the check: its numbers
+    are sections 23 and 24's sleeve rows, and are tested against them.
+
+    Written before it ran:
+
+    3. 2020 is the sleeve's other V - one month and nine up months after
+       it - so it keeps the 2025 ranking at 24 and 36: the newest-weight
+       EWMA has the highest 2020 Sharpe of the three kept-mean rows and
+       the mean-age the lowest. The mean-age cuts deepest after March at
+       every window and the newest-weight least, and at 36 the
+       newest-weight goes into March lowest, because it still has 2015
+       and 2011.
+    4. 2022 is not a stress year for this sleeve. Its worst month, June at
+       -0.48%, is under one ordinary month of every estimator's estimate
+       going in (k < 1 at all five windows on all four), so the cut after
+       it is under three points everywhere. What separates the rows in
+       2022 is what they remember of March 2020: the 36-month window
+       carries it at a full 1/36 all year and runs the lowest mean
+       leverage of the three kept-mean rows at that window, both EWMAs
+       above it by more than 10%, and within 10% of each other.
+    5. A flat year is a flat year at any leverage. The raw 2022 is +1.5%
+       over twelve months at a 0.4% monthly std, a Sharpe near 1.1, half
+       the sleeve's history; at 24, 36 and 60 every estimator's 2022
+       Sharpe is within 0.3 of it. At 12 months the sample std's leverage
+       is within 30% of flat across the year (max over min under 1.3)
+       while the rms sleeve's more than doubles, because 2021's twelve
+       similar wins had a mean the std never saw and a dispersion like
+       2022's - so the std's 2022 Sharpe at 12 is within 0.1 of the raw.
+    """
+    out = {"cap": cap, "target": target, "spans": {}}
+    full = volcarry.copy()
+    full.index = full.index.to_period("M").to_timestamp("M")
+    for label, start, end in spans:
+        start = HOLDOUT_FROM if start is None else start
+        span = {"from": start, "to": end, "raw": None, "windows": {}}
+        for window in windows:
+            span["windows"][str(window)] = {}
+            for est in estimators:
+                own = frames(volcarry, target=target, volcarry_window=window, estimator=est)["volcarry"]
+                leverage = own["leverage"].clip(upper=cap)
+                scaled = (own["raw"] * leverage).loc[start:end]
+                raw = own["raw"].loc[start:end]
+                if span["raw"] is None:
+                    span["raw"] = {**performance(raw), "months": int(len(raw)),
+                                   "first": f"{raw.index[0]:%Y-%m}", "last": f"{raw.index[-1]:%Y-%m}"}
+                worst = raw.idxmin()
+                after = raw.index[raw.index > worst]
+                # the month the window drops is `window` back on the sleeve's
+                # whole tape, which reaches further back than the sized frame
+                history = full.loc[:worst].iloc[:-1]
+                var_in = own.loc[worst, "vol"] ** 2 / MONTHS_PER_YEAR
+                k_own = float(raw.loc[worst] ** 2 / var_in)
+                k_out = float(history.iloc[-window] ** 2 / var_in)
+                lev_in = float(leverage.loc[worst])
+                lev_after = float(leverage.loc[after[0]]) if len(after) else None
+                lev_span = leverage.loc[start:end]
+                span["windows"][str(window)][est] = {
+                    "worst_month_name": f"{worst:%Y-%m}", "raw_worst_month_return": float(raw.loc[worst]),
+                    "worst_in_ordinary_months_own_estimate": k_own,
+                    "month_dropped": f"{history.index[-window]:%Y-%m}",
+                    "month_dropped_in_ordinary_months": k_out,
+                    "predicted_multiplier_exact": exact_multiplier(est, window, k_own, k_out),
+                    "vol_multiplier": float(own.loc[after[0], "vol"] / own.loc[worst, "vol"]) if len(after) else None,
+                    "vol_into_worst": float(own.loc[worst, "vol"]),
+                    "leverage_into_worst": lev_in, "leverage_after_worst": lev_after,
+                    "uncapped_leverage_into_worst": float(own.loc[worst, "leverage"]),
+                    "cap_binds_share": float((own.loc[start:end, "leverage"] > cap).mean()),
+                    "own_cut": None if lev_after is None else float(1 - lev_after / lev_in),
+                    "worst_month_return": float(scaled.loc[worst]),
+                    "return_after_worst": float((1 + scaled.loc[after]).prod() - 1),
+                    "raw_return_after_worst": float((1 + raw.loc[after]).prod() - 1),
+                    "mean_leverage": float(lev_span.mean()),
+                    "leverage_first": float(lev_span.iloc[0]), "leverage_last": float(lev_span.iloc[-1]),
+                    "leverage_range": float(lev_span.max() / lev_span.min()),
+                    **performance(scaled)}
+        out["spans"][label] = span
+    return out
+
+
+def month_verdicts(month: dict, stress: dict, saved: dict | None = None) -> dict:
+    """The five predictions. `saved` is the results file, if it has
+    sections 23 and 24, so the rows that should be theirs can be checked
+    against the ones written down."""
+    window, label = month["window"], month["setting"]
+    rows = [r for r in month["rows"] if r["branch"] == "steep"]
+    flat = [r for r in month["rows"] if r["branch"] == "flat"]
+    by_label = {r["label"]: r for r in month["rows"]}
+    lev = [r["row"]["leverage_into_worst"] for r in rows]
+    cut = [r["row"]["own_cut"] for r in rows]
+    sharpe = [r["row"]["sleeve"]["sharpe"] for r in rows]
+    hrp = [r["row"]["schemes"]["HRP"]["weight_cut_share"] for r in rows]
+
+    def saved_row(section: str, est: str, w: int) -> dict | None:
+        if saved is None or section not in saved or label not in saved[section].get("settings", {}):
+            return None
+        arms = saved[section]["settings"][label]
+        arms = arms["vol_sleeve_only"] if "vol_sleeve_only" in arms else arms
+        return arms.get(est, {}).get("windows", {}).get(str(w))
+
+    def close(a, b, tol: float = 1e-9) -> bool:
+        # a worst month with no month after it has no cut and no multiplier
+        return (a is None and b is None) or (a is not None and b is not None and abs(a - b) < tol)
+
+    def same(a: dict | None, b: dict | None) -> bool | None:
+        if a is None or b is None:
+            return None
+        return bool(all(close(a[k], b[k]) for k in ("own_cut", "leverage_into_worst", "vol_multiplier"))
+                    and close(a["sleeve"]["sharpe"], b["sleeve"]["sharpe"]))
+
+    def near(a: dict | None, b: dict | None) -> dict | None:
+        if a is None or b is None:
+            return None
+        return {"leverage_into_within_tenth": bool(abs(a["leverage_into_worst"] - b["leverage_into_worst"]) < 0.1),
+                "own_cut_within_two_points": close(a["own_cut"], b["own_cut"], 0.02),
+                "sharpe_within_five_hundredths": bool(abs(a["sleeve"]["sharpe"] - b["sleeve"]["sharpe"]) < 0.05)}
+
+    ceiling_vs_60 = near(by_label["ceiling"]["row"], saved_row("estimator_sweep", "ewma", 60))
+    lowest = near(rows[0]["row"], saved_row("age_sweep", "ewma_age", 24))
+    if lowest is not None:
+        age_24 = saved_row("age_sweep", "ewma_age", 24)
+        lowest = {"leverage_into_within_0.3": bool(abs(rows[0]["row"]["leverage_into_worst"]
+                                                       - age_24["leverage_into_worst"]) < 0.3),
+                  "own_cut_within_five_points": close(rows[0]["row"]["own_cut"], age_24["own_cut"], 0.05),
+                  "sharpe_within_tenth": bool(abs(rows[0]["row"]["sleeve"]["sharpe"]
+                                                  - age_24["sleeve"]["sharpe"]) < 0.10)}
+    # the stress spans
+    spans = stress["spans"]
+    windows = sorted(int(w) for w in next(iter(spans.values()))["windows"])
+    ests = list(spans[next(iter(spans))]["windows"][str(windows[0])])
+    kept = [e for e in ests if e != "std"]
+
+    def cell(span, w, est, key):
+        return spans[span]["windows"][str(w)][est][key]
+
+    reproduced = None
+    if "2025 holdout" in spans and saved is not None:
+        reproduced = {}
+        for est in ests:
+            section = "age_sweep" if est == "ewma_age" else "estimator_sweep"
+            checks = []
+            for w in windows:
+                s = saved_row(section, est, w)
+                mine = spans["2025 holdout"]["windows"][str(w)][est]
+                checks.append(None if s is None else all(
+                    close(mine[k], s[k]) for k in ("own_cut", "leverage_into_worst", "vol_multiplier"))
+                    and close(mine["sharpe"], s["sleeve"]["sharpe"]))
+            reproduced[est] = None if any(c is None for c in checks) else all(checks)
+    v = {"window": window, "setting": label, "windows": windows, "estimators": ests,
+         "labels": [r["label"] for r in rows], "weights": [r["weight"] for r in rows],
+         "lam": [r["lam"] for r in rows], "half_life_months": [r["half_life_months"] for r in rows],
+         "leverage_into": lev, "own_cut": cut, "sleeve_sharpe": sharpe, "hrp_cut": hrp,
+         "sleeve_april": [r["row"]["sleeve"]["worst_month_return"] for r in rows],
+         "predicted_multiplier_exact": [r["row"]["predicted_multiplier_exact"] for r in rows],
+         "vol_multiplier": [r["row"]["vol_multiplier"] for r in rows],
+         "k_on_own_estimate": [r["row"]["worst_in_ordinary_months_own_estimate"] for r in rows],
+         "sections_23_24_rows_reproduced": reproduced,
+         # 1. the ceiling and the second root
+         "ceiling": month["ceiling"],
+         "ceiling_is_section_23s_60_month_ewma": ceiling_vs_60,
+         "flat_rows": [{"label": r["label"], "lam": r["lam"], "half_life_months": r["half_life_months"],
+                        "newest_weight": r["newest_weight"],
+                        "leverage_into": r["row"]["leverage_into_worst"], "own_cut": r["row"]["own_cut"],
+                        "sleeve_sharpe": r["row"]["sleeve"]["sharpe"],
+                        "mean_leverage_holdout": r["row"]["sleeve"]["mean_leverage_holdout"],
+                        "cap_binds_share": r["row"]["cap_binds_share"]} for r in flat],
+         "flat_root_half_life_over_twenty_years": all(r["half_life_months"] > 240 for r in flat),
+         # 2. one way along the weight, and the accidental rows given back
+         "leverage_falls_with_weight": all(b < a for a, b in zip(lev, lev[1:])),
+         "cut_falls_with_weight": all(b < a for a, b in zip(cut, cut[1:])),
+         "sharpe_rises_with_weight": all(b > a for a, b in zip(sharpe, sharpe[1:])),
+         "newest_row_is_section_23s": same(by_label[f"newest at {window}"]["row"],
+                                           saved_row("estimator_sweep", "ewma", window)),
+         "age_row_is_section_24s": same(by_label[f"mean-age at {window}"]["row"],
+                                        saved_row("age_sweep", "ewma_age", window)),
+         "lowest_weight_near_mean_age_at_24": lowest,
+         # 3. 2020 keeps the ranking
+         "stress": {span: {key: {est: [cell(span, w, est, key) for w in windows] for est in ests}
+                          for key in ("leverage_into_worst", "own_cut", "sharpe", "worst_month_return",
+                                      "return_after_worst", "mean_leverage", "leverage_range",
+                                      "worst_in_ordinary_months_own_estimate", "vol_multiplier",
+                                      "predicted_multiplier_exact", "cap_binds_share")}
+                    for span in spans},
+         "raw": {span: spans[span]["raw"] for span in spans},
+         "worst_month": {span: cell(span, windows[0], ests[0], "worst_month_name") for span in spans}}
+    if "2020" in spans:
+        v.update({
+            "ewma_best_and_age_worst_in_2020_at_long_windows": all(
+                cell("2020", w, "ewma", "sharpe") > max(cell("2020", w, e, "sharpe") for e in kept if e != "ewma")
+                and cell("2020", w, "ewma_age", "sharpe") < min(cell("2020", w, e, "sharpe") for e in kept if e != "ewma_age")
+                for w in windows if w in (24, 36)),
+            "age_cuts_deepest_in_2020_everywhere": all(
+                cell("2020", w, "ewma_age", "own_cut") > max(cell("2020", w, e, "own_cut") for e in kept if e != "ewma_age")
+                for w in windows),
+            "ewma_cuts_least_in_2020_everywhere": all(
+                cell("2020", w, "ewma", "own_cut") < min(cell("2020", w, e, "own_cut") for e in kept if e != "ewma")
+                for w in windows),
+            "ewma_lowest_into_march_2020_at_36": (cell("2020", 36, "ewma", "leverage_into_worst")
+                                                  < min(cell("2020", 36, e, "leverage_into_worst") for e in kept if e != "ewma"))
+            if 36 in windows else None})
+    if "2022" in spans:
+        raw22 = spans["2022"]["raw"]["sharpe"]
+        v.update({
+            "no_stress_month_in_2022": all(cell("2022", w, e, "worst_in_ordinary_months_own_estimate") < 1
+                                           for w in windows for e in ests),
+            "cut_under_three_points_in_2022": all(abs(cell("2022", w, e, "own_cut")) < 0.03
+                                                  for w in windows for e in ests),
+            "window_lowest_in_2022_at_36": (cell("2022", 36, "rms", "mean_leverage")
+                                            < min(cell("2022", 36, e, "mean_leverage") for e in ("ewma", "ewma_age")))
+            if 36 in windows else None,
+            "ewmas_over_window_in_2022_at_36": {e: cell("2022", 36, e, "mean_leverage") / cell("2022", 36, "rms", "mean_leverage")
+                                                for e in ("ewma", "ewma_age")} if 36 in windows else None,
+            "ewmas_within_tenth_in_2022_at_36": abs(cell("2022", 36, "ewma", "mean_leverage")
+                                                    / cell("2022", 36, "ewma_age", "mean_leverage") - 1) < 0.10
+            if 36 in windows else None,
+            "raw_2022_sharpe": raw22,
+            "sharpe_within_0.3_of_raw_in_2022_at_long_windows": all(
+                abs(cell("2022", w, e, "sharpe") - raw22) < 0.3 for w in windows if w >= 24 for e in ests),
+            "std_leverage_flat_in_2022_at_12": cell("2022", 12, "std", "leverage_range") < 1.3 if 12 in windows else None,
+            "rms_leverage_doubles_in_2022_at_12": cell("2022", 12, "rms", "leverage_range") > 2 if 12 in windows else None,
+            "std_sharpe_within_tenth_of_raw_in_2022_at_12": abs(cell("2022", 12, "std", "sharpe") - raw22) < 0.1
+            if 12 in windows else None})
+    return v
+
+
+def print_month(month: dict, stress: dict, v: dict) -> None:
+    print(f"\nSET THE DECAY BY ONE MONTH   lambda solved from the weight on the month {month['lag']} back "
+          f"(March 2020 in the April 2025 estimate), {month['setting']}, allocator at {month['lookback']} months")
+    print(f"   ceiling: {v['ceiling']['weight']:.3%} at lambda {v['ceiling']['lam']:.4f}; "
+          f"the 60-month window gives its oldest month {1 / 60:.3%}")
+    if v["sections_23_24_rows_reproduced"] is not None:
+        print("   sections 23-24's sleeve rows reproduced on the holdout span: " + ", ".join(
+            f"{e} {'yes' if ok else 'NO'}" for e, ok in v["sections_23_24_rows_reproduced"].items()))
+    print(f"\n{'row':>18} {'weight':>7} {'lambda':>7} {'t1/2':>6} {'in':>6} {'April':>7} {'cut':>5} {'x':>5} {'k':>4} "
+          f"{'Sharpe':>7} {'HRP cut':>8}")
+    for i, lab in enumerate(v["labels"]):
+        print(f"{lab:>18} {v['weights'][i]:>7.3%} {v['lam'][i]:>7.4f} {v['half_life_months'][i]:>6.1f} "
+              f"{v['leverage_into'][i]:>5.1f}x {v['sleeve_april'][i]:>+7.1%} {v['own_cut'][i]:>5.0%} "
+              f"{v['vol_multiplier'][i]:>5.2f} {v['k_on_own_estimate'][i]:>4.0f} {v['sleeve_sharpe'][i]:>+7.2f} "
+              f"{v['hrp_cut'][i]:>8.0%}")
+    for r in v["flat_rows"]:
+        print(f"{r['label']:>18} {'':>7} {r['lam']:>7.4f} {r['half_life_months']:>6.0f} {r['leverage_into']:>5.1f}x "
+              f"{'':>7} {r['own_cut']:>5.0%} {'':>5} {'':>4} {r['sleeve_sharpe']:>+7.2f}   "
+              f"newest month at {r['newest_weight']:.2%}, cap binds {r['cap_binds_share']:.0%} of months")
+    for span, st in v["stress"].items():
+        raw = v["raw"][span]
+        print(f"\n   {span}: {raw['first']} to {raw['last']}, raw Sharpe {raw['sharpe']:+.2f}, "
+              f"worst {v['worst_month'][span]} at {raw['worst_month']:+.2%}")
+        print(f"{'window':>7} " + " ".join(f"{e + ' in':>8} {'cut':>5} {'k':>4} {'Sh':>6} {'mean':>5} {'rng':>4}"
+                                           for e in v["estimators"]))
+        for i, w in enumerate(v["windows"]):
+            print(f"{w:>5}mo " + " ".join(
+                f"{st['leverage_into_worst'][e][i]:>7.1f}x {st['own_cut'][e][i]:>5.0%} "
+                f"{st['worst_in_ordinary_months_own_estimate'][e][i]:>4.0f} {st['sharpe'][e][i]:>+6.2f} "
+                f"{st['mean_leverage'][e][i]:>5.1f} {st['leverage_range'][e][i]:>4.2f}" for e in v["estimators"]))
+    print("\n   the predictions:")
+    print(f"   1. ceiling row is section 23's 60-month EWMA: {v['ceiling_is_section_23s_60_month_ewma']}; "
+          f"flat root's half-life over twenty years: {v['flat_root_half_life_over_twenty_years']}")
+    print(f"   2. leverage falls with the weight: {v['leverage_falls_with_weight']}, cut falls: {v['cut_falls_with_weight']}, "
+          f"Sharpe rises: {v['sharpe_rises_with_weight']}; section 23's row given back: {v['newest_row_is_section_23s']}, "
+          f"section 24's: {v['age_row_is_section_24s']}; lowest weight near mean-age at 24: {v['lowest_weight_near_mean_age_at_24']}")
+    if "2020" in v["stress"]:
+        print(f"   3. 2020 keeps the ranking at 24 and 36: {v['ewma_best_and_age_worst_in_2020_at_long_windows']}; "
+              f"mean-age cuts deepest everywhere: {v['age_cuts_deepest_in_2020_everywhere']}, newest least: "
+              f"{v['ewma_cuts_least_in_2020_everywhere']}, newest lowest into March at 36: {v['ewma_lowest_into_march_2020_at_36']}")
+    if "2022" in v["stress"]:
+        print(f"   4. no stress month in 2022: {v['no_stress_month_in_2022']}, cut under three points: "
+              f"{v['cut_under_three_points_in_2022']}; window lowest at 36: {v['window_lowest_in_2022_at_36']}, EWMAs over it "
+              + ", ".join(f"{e} {r:.2f}" for e, r in (v["ewmas_over_window_in_2022_at_36"] or {}).items())
+              + f", within a tenth of each other: {v['ewmas_within_tenth_in_2022_at_36']}")
+        print(f"   5. raw 2022 Sharpe {v['raw_2022_sharpe']:+.2f}; every row within 0.3 at 24+: "
+              f"{v['sharpe_within_0.3_of_raw_in_2022_at_long_windows']}; at 12 the std flat: {v['std_leverage_flat_in_2022_at_12']}, "
+              f"the rms doubles: {v['rms_leverage_doubles_in_2022_at_12']}, std within 0.1 of raw: "
+              f"{v['std_sharpe_within_tenth_of_raw_in_2022_at_12']}")
+
+
 # ---------- reporting ----------
 
 def print_holdout(study: dict) -> None:
@@ -1275,6 +1659,7 @@ def main() -> None:
     print_unpinned(study["unpinned_sweep"], study["unpinned_verdicts"])
     study.update(estimator_section())
     study.update(age_section(study))
+    study.update(month_section(study))
     os.makedirs("results", exist_ok=True)
     with open(OUT, "w") as fh:
         json.dump(study, fh, indent=1, default=float)
@@ -1294,6 +1679,25 @@ def age_section(study: dict | None = None) -> dict:
     verdicts = age_verdicts(sweep, None if study is None else study.get("estimator_sweep"))
     print_age(sweep, verdicts)
     return {"age_sweep": sweep, "age_verdicts": verdicts}
+
+
+def month_section(study: dict | None = None) -> dict:
+    volcarry = volcarry_extended()
+    month = month_sweep(volcarry, MONTH_LAG, MONTH_WINDOW, MONTH_WEIGHTS, KEPT_MEAN[0], LOOKBACK_MONTHS, HOLDOUT_FROM)
+    stress = stress_sweep(volcarry, STRESS_SPANS, SLEEVE_WINDOWS, STRESS_ORDER, KEPT_MEAN[0][2], KEPT_MEAN[0][1])
+    verdicts = month_verdicts(month, stress, study)
+    print_month(month, stress, verdicts)
+    return {"month_sweep": month, "stress_sweep": stress, "month_verdicts": verdicts}
+
+
+def main_month_only() -> None:
+    """Section 25 on its own, beside sections 19-24."""
+    with open(OUT) as fh:
+        study = json.load(fh)
+    study.update(month_section(study))
+    with open(OUT, "w") as fh:
+        json.dump(study, fh, indent=1, default=float)
+    print(f"\nwrote {OUT}")
 
 
 def main_age_only() -> None:
@@ -1320,7 +1724,9 @@ def main_estimator_only() -> None:
 
 if __name__ == "__main__":
     import sys
-    if "--age" in sys.argv[1:]:
+    if "--month" in sys.argv[1:]:
+        main_month_only()
+    elif "--age" in sys.argv[1:]:
         main_age_only()
     elif "--estimator" in sys.argv[1:]:
         main_estimator_only()

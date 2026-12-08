@@ -1161,8 +1161,29 @@ def trailing_rms_vol(returns: pd.Series, window: int,
     return vol.shift(1).rename("vol")
 
 
-def ewma_lambda(window: int, match: str = "newest") -> float:
-    """The decay that stands in for a `window`-month window, two ways.
+def ewma_month_weight(lam: float, lag: int) -> float:
+    """The weight an EWMA with decay `lam` puts on the month `lag` months
+    back: (1 - lam) lam^lag. lag = 0 is the month coming in."""
+    return (1.0 - lam) * lam ** lag
+
+
+def ewma_weight_ceiling(lag: int) -> tuple[float, float]:
+    """The most any exponential can put on the month `lag` months back, and
+    the decay that does it.
+
+    (1 - lam) lam^lag rises from zero at lam = 0 to its peak at
+    lam = lag / (lag + 1) and falls back to zero as lam goes to 1, so the
+    peak is lag^lag / (lag + 1)^(lag + 1), about 1 / (e (lag + 1)). At 60
+    months back that is 0.61%: a third of the 1/60 a 60-month window gives
+    its oldest month, and no decay reaches more.
+    """
+    lam = lag / (lag + 1.0)
+    return ewma_month_weight(lam, lag), lam
+
+
+def ewma_lambda(window: int, match: str = "newest", lag: int | None = None,
+                weight: float | None = None, branch: str = "steep") -> float:
+    """The decay that stands in for a `window`-month window, three ways.
 
     "newest" matches the weight on the newest month: lam = 1 - 1/w, so the
     month coming in carries the 1/w it would in the window. Its mean age
@@ -1171,16 +1192,50 @@ def ewma_lambda(window: int, match: str = "newest") -> float:
     average (w - 1)/2 months old, as the window's is - and the newest
     month carries 2/(w + 1), twice the window's weight. You get one or the
     other; an exponential cannot match both.
+
+    "month" sets the decay by the weight it puts on one chosen month,
+    `lag` months back, and ignores `window`: section 24 found the mean-age
+    EWMA went into April 2025 with March 2020 at 0.19% of its weight and 5%
+    of its estimate, and this is the honest version of that - name the
+    month and the weight and solve (1 - lam) lam^lag = weight. The weight
+    has a ceiling (ewma_weight_ceiling) and every weight under it has two
+    solutions, one each side of lag / (lag + 1): `branch` "steep" takes the
+    smaller lam, where more weight on the old month means a longer memory,
+    and "flat" the larger, where the newest month carries almost nothing
+    and the old month's weight comes from the estimate being nearly a
+    straight average of everything. Solved by bisection to machine
+    precision on the half of (0, 1) the branch names.
     """
     if match == "newest":
         return 1.0 - 1.0 / window
     if match == "age":
         return 1.0 - 2.0 / (window + 1)
-    raise ValueError(f"match is 'newest' or 'age', not {match!r}")
+    if match == "month":
+        if lag is None or weight is None:
+            raise ValueError("match='month' needs the lag (months back) and the weight on it")
+        if lag < 0 or not 0.0 < weight:
+            raise ValueError("the lag is a count of months back and the weight is positive")
+        ceiling, peak = ewma_weight_ceiling(lag)
+        if weight > ceiling * (1 + 1e-12):
+            raise ValueError(f"no exponential puts {weight:.4%} on the month {lag} back; "
+                             f"the most is {ceiling:.4%} at lam = {peak:.4f}")
+        if branch not in ("steep", "flat"):
+            raise ValueError(f"branch is 'steep' or 'flat', not {branch!r}")
+        lo, hi = (0.0, peak) if branch == "steep" else (peak, 1.0)
+        rising = branch == "steep"   # the weight rises with lam on the steep side, falls on the flat
+        for _ in range(200):
+            mid = 0.5 * (lo + hi)
+            if (ewma_month_weight(mid, lag) < weight) == rising:
+                lo = mid
+            else:
+                hi = mid
+        return 0.5 * (lo + hi)
+    raise ValueError(f"match is 'newest', 'age' or 'month', not {match!r}")
 
 
 def ewma_vol(returns: pd.Series, window: int,
-             periods_per_year: int = MONTHS_PER_YEAR, match: str = "newest") -> pd.Series:
+             periods_per_year: int = MONTHS_PER_YEAR, match: str = "newest",
+             **decay) -> pd.Series:
     """RiskMetrics variance, parameterized by the window it stands in for.
 
     sigma2_t = lam * sigma2_{t-1} + (1 - lam) * r_t^2, uncentered like the
@@ -1197,12 +1252,14 @@ def ewma_vol(returns: pd.Series, window: int,
     36. The recursion is seeded with the first full window's mean square,
     so the series starts where the window's would, with the rms's own
     first value, and the newest month's weight is exactly 1 - lam from the
-    first step rather than renormalized over a short history.
+    first step rather than renormalized over a short history. match="month"
+    with lag= and weight= (and branch=) in `decay` sets lam by the weight
+    on one chosen month, section 25's row; `window` then only seeds.
     """
     r2 = (returns ** 2).to_numpy(dtype=float)
     var = np.full(len(r2), np.nan)
     if len(r2) >= window:
-        lam = ewma_lambda(window, match)
+        lam = ewma_lambda(window, match, **decay)
         var[window - 1] = r2[:window].mean()
         for t in range(window, len(r2)):
             var[t] = lam * var[t - 1] + (1.0 - lam) * r2[t]
@@ -1215,6 +1272,15 @@ def ewma_age_vol(returns: pd.Series, window: int,
     """ewma_vol with the mean age matched to the window instead of the
     newest month's weight - section 24's row."""
     return ewma_vol(returns, window, periods_per_year, match="age")
+
+
+def ewma_month_vol(returns: pd.Series, window: int,
+                   periods_per_year: int = MONTHS_PER_YEAR, lag: int = 60,
+                   weight: float | None = None, branch: str = "steep") -> pd.Series:
+    """ewma_vol with the decay set by the weight on the month `lag` back -
+    section 25's row. `window` only seeds the recursion."""
+    return ewma_vol(returns, window, periods_per_year, match="month",
+                    lag=lag, weight=weight, branch=branch)
 
 
 def statarb_trailing_vol(path: str = "sleeves/statarb/results/portfolio.json",
