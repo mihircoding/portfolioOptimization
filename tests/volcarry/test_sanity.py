@@ -1062,3 +1062,99 @@ def test_in_a_one_way_sell_off_the_pinned_smile_marks_the_strike_down_and_the_li
     assert row["days_bound_0.05"] > 0
     assert row["limit-0.05"] < row["re-marked"]
     assert row["shares_limit_0.05"] == pytest.approx(row["shares_re_marked"])
+
+
+# ---------- the shipped candidates ----------
+
+
+def test_the_candidate_vols_are_the_pinned_level_with_the_last_week_plain_and_nothing_above_the_sold_vol():
+    from sleeves.volcarry.sticky_study import sticky_hedge_vols
+    pinned = np.linspace(0.30, 0.10, 21)
+    vix = np.linspace(0.35, 0.40, 21)
+    # neither switch: the level comes back as it went in, and as a copy
+    same = sticky_hedge_vols(pinned, vix, 0.20)
+    assert np.array_equal(same, pinned) and same is not pinned
+    plain = sticky_hedge_vols(pinned, vix, 0.20, plain_last_days=5)
+    assert np.array_equal(plain[:16], pinned[:16])
+    assert np.array_equal(plain[16:], vix[16:])
+    capped = sticky_hedge_vols(pinned, vix, 0.20, cap=True)
+    assert capped.max() <= 0.20
+    assert np.array_equal(capped[pinned <= 0.20], pinned[pinned <= 0.20])
+    # the cap is applied after the plain week, so a plain mark is capped too
+    both = sticky_hedge_vols(pinned, vix, 0.20, plain_last_days=5, cap=True)
+    assert np.all(both[16:] == 0.20)
+
+
+def test_the_shipping_rule_takes_the_best_sharpe_and_a_tie_goes_to_the_better_worst_month():
+    from sleeves.volcarry.sticky_study import select_shipped_arm
+    stats = {"a": {"sharpe": 2.10, "worst": -2.7}, "b": {"sharpe": 2.20, "worst": -3.2},
+             "c": {"sharpe": 2.19, "worst": -2.7}, "x": {"sharpe": 9.0, "worst": 0.0}}
+    # b and c are within the tie band and c has the better worst month
+    assert select_shipped_arm(stats, eligible=("a", "b", "c")) == "c"
+    # outside the band the Sharpe decides
+    assert select_shipped_arm(stats, eligible=("a", "b", "c"), tie=0.005) == "b"
+    # a tie with the worse worst month stays with the Sharpe
+    assert select_shipped_arm(stats, eligible=("a", "b")) == "b"
+    # an arm that is not eligible never ships, whatever its numbers
+    assert select_shipped_arm(stats, eligible=("a", "b", "c")) != "x"
+
+
+def test_the_candidates_are_off_by_default_and_are_the_sold_at_arm_on_a_flat_tape():
+    from sleeves.volcarry.sticky_study import CANDIDATES, trade_sticky_ways
+    idx = pd.bdate_range("2020-02-03", periods=22)
+    frame = pd.DataFrame({"spy": pd.Series(300.0, index=idx), "vix": pd.Series(20.0, index=idx)})
+    off = trade_sticky_ways(frame, option_spread_vol_pts=0.0, option_spread_vix_anchor=None)
+    assert not any(a in off for a in CANDIDATES)
+    on = trade_sticky_ways(frame, option_spread_vol_pts=0.0, option_spread_vix_anchor=None, with_candidates=True)
+    for a in CANDIDATES:
+        assert on[a] == pytest.approx(on["sold-at"])
+    assert on["days_sticky_capped"] == 0
+    assert on["last_week_pts"] == pytest.approx(0.0)
+    # the switch adds columns and changes none (equals() so a NaN in the
+    # under-the-strike mean, which no day fills here, compares as itself)
+    assert pd.Series({k: on[k] for k in off}).equals(pd.Series(off))
+
+
+def test_in_a_one_way_sell_off_the_cap_loses_less_and_the_plain_week_loses_more():
+    from sleeves.volcarry.sticky_study import trade_sticky_ways
+    idx = pd.bdate_range("2020-02-03", periods=22)
+    spy = pd.Series(300.0 * np.exp(np.linspace(0.0, -0.30, len(idx))), index=idx)
+    vix = pd.Series(np.linspace(20.0, 50.0, len(idx)), index=idx)
+    row = trade_sticky_ways(pd.DataFrame({"spy": spy, "vix": vix}), with_candidates=True,
+                            option_spread_vol_pts=0.0, option_spread_vix_anchor=None)
+    # the strike is above the index on every day, so a lower hedge vol is a
+    # lower delta and less stock bought on the way down: the cap can only
+    # help, and the plain week marks the last five days up to VIX, which is
+    # above the pinned level in a sell-off, so it can only hurt
+    assert row["sticky-capped"] >= row["sticky-strike"] >= row["sticky-plain"]
+    assert row["sticky-capped-plain"] >= row["sticky-plain"]
+    assert row["last_week_pts"] < 0
+    assert row["days_sticky_capped"] > 0
+    # and the capped arm is where remark_study.py put it, under the sticky one
+    assert row["capped"] < row["sticky-strike"]
+
+
+def test_a_plain_week_as_long_as_the_month_is_the_re_marked_arm_and_the_capped_arm():
+    from sleeves.volcarry.sticky_study import trade_sticky_ways
+    rng = np.random.default_rng(4)
+    idx = pd.bdate_range("2020-02-03", periods=22)
+    spy = pd.Series(300.0 * np.exp(np.cumsum(np.r_[0.0, rng.normal(0, 0.02, 21)])), index=idx)
+    vix = pd.Series(np.clip(20.0 + np.cumsum(np.r_[0.0, rng.normal(0, 2.0, 21)]), 10.0, 60.0), index=idx)
+    row = trade_sticky_ways(pd.DataFrame({"spy": spy, "vix": vix}), with_candidates=True,
+                            plain_last_days=21, option_spread_vol_pts=0.0, option_spread_vix_anchor=None)
+    assert row["sticky-plain"] == pytest.approx(row["re-marked"])
+    assert row["sticky-capped-plain"] == pytest.approx(row["capped"])
+    assert row["sticky-strike"] != pytest.approx(row["re-marked"])
+
+
+def test_the_spike_months_by_year_fall_back_to_the_worst_re_marked_month():
+    from sleeves.volcarry.sticky_study import spike_months_by_year
+    idx = pd.to_datetime(["2008-09-02", "2008-10-01", "2009-01-02", "2009-02-02"])
+    frame = pd.DataFrame({"implied": [0.22, 0.40, 0.40, 0.45], "vix_max": [0.47, 0.80, 0.45, 0.50],
+                          "sold-at": [-1.0, -2.0, 0.3, -0.4], "re-marked": [-1.5, -2.5, 0.2, -0.6]}, index=idx)
+    out = spike_months_by_year(frame, years=(2008, 2009), arms=("sold-at", "re-marked"))
+    assert out["2008"]["spike_months"] and list(out["2008"]["months"]) == ["2008-09", "2008-10"]
+    assert out["2008"]["months"]["2008-10"]["vix_max"] == pytest.approx(80.0)
+    # 2009 had no ten-point rise, so it shows the worst re-marked month and says so
+    assert not out["2009"]["spike_months"]
+    assert list(out["2009"]["months"]) == ["2009-02"]

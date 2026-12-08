@@ -59,11 +59,56 @@ Predictions, written before the run:
   12. The limit binds on 25-45% of hedge days at 0.05, 5-15% at 0.10 and
       under 3% at 0.20, and at 0.20 the arm is the re-marked arm within
       0.01 on both mean and std.
+
+The second pass (`with_candidates=True`) builds the two arms the first pass
+named as next steps, and the one that is both. `sticky-plain` is sticky
+strike with the last `PLAIN_LAST_DAYS` hedge days re-marked plainly to VIX,
+so nothing in it rests on the surface's extrapolated week. `sticky-capped`
+is sticky strike never marked above the VIX the call was sold at, the cap
+the capped arm of remark_study.py uses. `sticky-capped-plain` is both. The
+capped arm itself is run again so the table can hold it. Which one ships is
+decided by `select_shipped_arm()` on a rule written before the run: the
+arms that use the extrapolated week (sticky-strike, sticky-capped) are not
+eligible; of the rest the best Sharpe ships, and two Sharpes within 0.02
+of each other go to the better worst month.
+
+Predictions, written before the run (the quick check in the last section
+said sticky-plain's std is 0.650 and sticky-capped's is 0.631 with a worst
+month of -2.698 and a Sharpe of 2.20; those are taken as read, the rest is
+new):
+
+  13. sticky-plain keeps the sticky arm's March 2020 (-3.247) and October
+      2008 (-0.926) to the third decimal, because the last week moves no
+      delta in a crash, and its mean is within 0.003 of 0.407. Its
+      correlation with re-marked rises above 0.96 from 0.954, because five
+      of its twenty-one marks are now the re-marked arm's marks.
+  14. sticky-capped's March 2020 is the sold-at arm's within 0.01 (the
+      pinned level ran 33 to 50 against 33.4 sold at, so the cap binds on
+      nearly every day) and its October 2008 is the sticky arm's within
+      0.05 (the level sat at 37 against 39.8 sold at, so the cap does not
+      bind on the way down). Its mean is below the sticky arm's by 0.004
+      to 0.010, the up-marks it gives away, and its correlation with
+      re-marked is under 0.954.
+  15. sticky-capped-plain has a std between 0.640 and 0.650 and a Sharpe
+      between the sold-at arm's 2.13 and the capped arm's 2.19: it gives
+      up the extrapolated week, which was where the 0.631 came from, and
+      the up-marks, which were worth a cent of mean.
+  16. The cap on the sticky level binds on fewer days than the cap on the
+      re-mark did (42%), between 25% and 38%, because the sticky level
+      sits under VIX on average and under the sold-at vol on 3,011 of
+      4,998 days already.
+  17. 2022 is a grind, not a crash: VIX never closed above 37. In its
+      spike months the eight arms sit within 0.5 of each other and no arm
+      loses more than 1.5 in any of them.
+  18. sticky-plain ships: its Sharpe is above sticky-capped-plain's by more
+      than the 0.02 tie band, because the cap costs more mean than the
+      plain week costs std.
 """
 
 from __future__ import annotations
 
 import json
+import os
 
 import numpy as np
 import pandas as pd
@@ -78,6 +123,12 @@ from sleeves.volcarry.ssvi import SSVIParams
 OUT = "results/sticky_study.json"
 LIMITS = (0.05, 0.10, 0.20)
 ARMS = ("sold-at", "re-marked", "strike-vol", "sticky-strike") + tuple(f"limit-{c:.2f}" for c in LIMITS)
+PLAIN_LAST_DAYS = 5          # the surface's shortest fitted expiry is eight days; the last week is extrapolated
+CANDIDATES = ("capped", "sticky-plain", "sticky-capped", "sticky-capped-plain")
+TABLE_ARMS = ("sold-at", "re-marked", "capped", "strike-vol", "sticky-strike") + CANDIDATES[1:]
+ELIGIBLE = ("sold-at", "re-marked", "capped", "strike-vol", "sticky-plain", "sticky-capped-plain")
+SPIKE_YEARS = (2008, 2020, 2022)
+TAPE_END = "2026-11-15"
 
 
 def sticky_strike_level(spot, strike, time_left, atm_vol, surface: SSVIParams = SPY_SSVI,
@@ -106,13 +157,49 @@ def sticky_strike_level(spot, strike, time_left, atm_vol, surface: SSVIParams = 
     return level
 
 
+def sticky_hedge_vols(pinned, vix, sold_vol: float, plain_last_days: int = 0,
+                      cap: bool = False) -> np.ndarray:
+    """The hedge vols of a shipped-candidate arm, built from the pinned level.
+
+    `plain_last_days` > 0 replaces that many marks at the end of the month
+    with the day's VIX, which is the re-marked arm's mark; the surface's
+    last week is extrapolated below its data and this takes it out. `cap`
+    marks nothing above `sold_vol`, the VIX the call was sold at, which is
+    the capped arm's rule. With neither the pinned level comes back as it
+    went in. Order matters only in that the cap is applied last, so a plain
+    last-week mark is capped too.
+    """
+    vols = np.array(pinned, dtype=float)
+    vix = np.asarray(vix, dtype=float)
+    if plain_last_days:
+        vols[-plain_last_days:] = vix[-plain_last_days:]
+    if cap:
+        vols = np.minimum(vols, sold_vol)
+    return vols
+
+
+def select_shipped_arm(stats: dict, eligible: tuple = ELIGIBLE, tie: float = 0.02) -> str:
+    """The rule, written before the run: of the eligible arms the best
+    Sharpe ships, and when the top two are within `tie` of each other the
+    better worst month ships. Arms that read the extrapolated last week of
+    the surface are not eligible, whatever their numbers say."""
+    ranked = sorted(eligible, key=lambda a: stats[a]["sharpe"], reverse=True)
+    first, second = ranked[0], ranked[1]
+    if stats[first]["sharpe"] - stats[second]["sharpe"] < tie and stats[second]["worst"] > stats[first]["worst"]:
+        return second
+    return first
+
+
 def trade_sticky_ways(window: pd.DataFrame, option_type: str = "call",
                       option_spread_vol_pts: float = OPTION_SPREAD_VOL_PTS,
                       option_spread_vix_anchor: float | None = OPTION_SPREAD_VIX_ANCHOR,
-                      limits: tuple = LIMITS) -> dict:
+                      limits: tuple = LIMITS, with_candidates: bool = False,
+                      plain_last_days: int = PLAIN_LAST_DAYS) -> dict:
     """One month: the sold-at, re-marked and strike-vol arms again (so the
     tape can be checked against remark_study.json), the sticky-strike arm,
-    and the re-marked arm under each per-day delta limit."""
+    and the re-marked arm under each per-day delta limit. `with_candidates`
+    adds the capped arm and the three sticky variants from `CANDIDATES`;
+    off, the row is what the first pass saved."""
     path = window["spy"].to_numpy(dtype=float)
     vix = window["vix"].to_numpy(dtype=float) / 100.0
     sigma = float(vix[0])
@@ -158,6 +245,15 @@ def trade_sticky_ways(window: pd.DataFrame, option_type: str = "call",
         row[f"limit-{c:.2f}"] = limited["pnl"] * scale
         row[f"days_bound_{c:.2f}"] = int((moves > c + 1e-12).sum())
         row[f"shares_limit_{c:.2f}"] = limited["shares_traded"]
+    if with_candidates:
+        row["capped"] = run(np.minimum(vix[:n_steps], sigma))["pnl"] * scale
+        for arm, days, cap in (("sticky-plain", plain_last_days, False), ("sticky-capped", 0, True),
+                               ("sticky-capped-plain", plain_last_days, True)):
+            row[arm] = run(sticky_hedge_vols(pinned, vix[:n_steps], sigma, days, cap))["pnl"] * scale
+        row["days_sticky_capped"] = int((pinned > sigma + 1e-12).sum())
+        # what the extrapolated week was marking: the pinned level against
+        # VIX over the days sticky-plain takes out, in vol points
+        row["last_week_pts"] = float((pinned[-plain_last_days:] - vix[:n_steps][-plain_last_days:]).mean() * 100.0)
     return row
 
 
@@ -216,11 +312,76 @@ def verdicts(stats: dict, frame: pd.DataFrame) -> list[dict]:
     ]
 
 
+def spike_months_by_year(frame: pd.DataFrame, years: tuple = SPIKE_YEARS, arms: tuple = TABLE_ARMS) -> dict:
+    """Each year's spike months (VIX rose more than ten points inside the
+    trade) with every arm's P&L, so the arms can be read month by month
+    where it mattered. A year with no spike month shows its worst re-marked
+    month instead and says so."""
+    out = {}
+    spike = frame[(frame["vix_max"] - frame["implied"]) > 0.10]
+    for y in years:
+        rows = spike[spike.index.year == y]
+        fallback = rows.empty
+        if fallback:
+            worst = frame[frame.index.year == y]["re-marked"].idxmin()
+            rows = frame.loc[[worst]]
+        out[str(y)] = {"spike_months": not fallback,
+                       "months": {f"{d:%Y-%m}": {a: float(r[a]) for a in arms} | {"vix_max": float(r["vix_max"] * 100.0)}
+                                  for d, r in rows.iterrows()}}
+    return out
+
+
+def candidate_verdicts(stats: dict, frame: pd.DataFrame, shipped: str) -> list[dict]:
+    """Predictions 13 to 18, scored."""
+    mar20 = frame.loc["2020-03"].iloc[0]
+    oct08 = frame.loc["2008-10"].iloc[0]
+    corr = {a: float(frame[a].corr(frame["re-marked"])) for a in TABLE_ARMS}
+    n_days = len(frame) * HEDGE_DAYS
+    capped_share = float(frame["days_sticky_capped"].sum() / n_days)
+    spike = frame[(frame["vix_max"] - frame["implied"]) > 0.10]
+    y22 = spike[spike.index.year == 2022]
+    spread22 = float((y22[list(TABLE_ARMS)].max(axis=1) - y22[list(TABLE_ARMS)].min(axis=1)).max()) if len(y22) else np.nan
+    worst22 = float(y22[list(TABLE_ARMS)].min().min()) if len(y22) else np.nan
+    plain, capped, both = stats["sticky-plain"], stats["sticky-capped"], stats["sticky-capped-plain"]
+    return [
+        {"claim": "sticky-plain keeps March 2020 and October 2008 to the third decimal, mean within 0.003 of sticky, correlation with re-marked above 0.96",
+         "measured": f"2020-03 {mar20['sticky-plain']:+.3f} vs {mar20['sticky-strike']:+.3f}; 2008-10 {oct08['sticky-plain']:+.3f} vs "
+                     f"{oct08['sticky-strike']:+.3f}; mean {plain['mean']:+.3f} vs {stats['sticky-strike']['mean']:+.3f}; "
+                     f"correlation {corr['sticky-plain']:.3f}",
+         "held": bool(abs(mar20["sticky-plain"] - mar20["sticky-strike"]) < 5e-4
+                      and abs(oct08["sticky-plain"] - oct08["sticky-strike"]) < 5e-4
+                      and abs(plain["mean"] - stats["sticky-strike"]["mean"]) < 0.003 and corr["sticky-plain"] > 0.96)},
+        {"claim": "sticky-capped's March 2020 is sold-at within 0.01, its October 2008 is sticky within 0.05, its mean is 0.004-0.010 under sticky, correlation with re-marked under 0.954",
+         "measured": f"2020-03 {mar20['sticky-capped']:+.3f} vs sold-at {mar20['sold-at']:+.3f}; 2008-10 {oct08['sticky-capped']:+.3f} vs "
+                     f"sticky {oct08['sticky-strike']:+.3f}; mean {capped['mean']:+.3f} vs {stats['sticky-strike']['mean']:+.3f}; "
+                     f"correlation {corr['sticky-capped']:.3f}",
+         "held": bool(abs(mar20["sticky-capped"] - mar20["sold-at"]) < 0.01
+                      and abs(oct08["sticky-capped"] - oct08["sticky-strike"]) < 0.05
+                      and 0.004 <= stats["sticky-strike"]["mean"] - capped["mean"] <= 0.010
+                      and corr["sticky-capped"] < 0.954)},
+        {"claim": "sticky-capped-plain's std is between 0.640 and 0.650 and its Sharpe between 2.13 and 2.19",
+         "measured": f"std {both['std']:.3f}, Sharpe {both['sharpe']:.2f}",
+         "held": bool(0.640 <= both["std"] <= 0.650 and 2.13 <= both["sharpe"] <= 2.19)},
+        {"claim": "the cap on the sticky level binds on 25-38% of hedge days, under the re-mark cap's 42%",
+         "measured": f"{capped_share:.1%}",
+         "held": bool(0.25 <= capped_share <= 0.38)},
+        {"claim": "in 2022's spike months the arms sit within 0.5 of each other and none loses more than 1.5",
+         "measured": f"{len(y22)} spike months in 2022; widest spread across arms {spread22:.3f}; worst arm-month {worst22:+.3f}",
+         "held": bool(len(y22) and spread22 <= 0.5 and worst22 >= -1.5)},
+        {"claim": "sticky-plain ships, with a Sharpe more than 0.02 above sticky-capped-plain's",
+         "measured": f"shipped {shipped}; Sharpe sticky-plain {plain['sharpe']:.3f}, sticky-capped-plain {both['sharpe']:.3f}",
+         "held": bool(shipped == "sticky-plain" and plain["sharpe"] - both["sharpe"] > 0.02)},
+    ]
+
+
 def main() -> None:
-    data = load(end="2026-12-31", cache=DAILY_CACHE)
+    # the cached tape, which ends 2026-11-13 and holds the 238 months the
+    # first pass saved; an end past the cache would download a longer tape
+    # and the first pass's keys would no longer reproduce
+    data = load(end=TAPE_END, cache=DAILY_CACHE)
     windows = months(data)
-    frame = pd.DataFrame([trade_sticky_ways(w) for w in windows]).set_index("date")
-    stats = {a: summarize(frame.rename(columns={a: "pnl"})) for a in ARMS}
+    frame = pd.DataFrame([trade_sticky_ways(w, with_candidates=True) for w in windows]).set_index("date")
+    stats = {a: summarize(frame.rename(columns={a: "pnl"})) for a in ARMS + CANDIDATES}
     print(f"Short one at-the-money SPY call a month, hedged daily: sticky strike, and the re-marked "
           f"hedge under a per-day delta limit.\n{len(frame)} trades, {frame.index[0].date()} to "
           f"{frame.index[-1].date()}, per $100 of underlying.\n")
@@ -266,8 +427,32 @@ def main() -> None:
     for v in scored:
         print(f"  [{'held' if v['held'] else 'FAILED'}] {v['claim']}\n         measured: {v['measured']}")
 
-    with open(OUT, "w") as fh:
-        json.dump({"n": int(len(frame)), "from": str(frame.index[0].date()), "to": str(frame.index[-1].date()),
+    # ---- second pass: the shipped candidates ----
+    shipped = select_shipped_arm(stats)
+    by_year = spike_months_by_year(frame)
+    corr = {a: float(frame[a].corr(frame["re-marked"])) for a in TABLE_ARMS}
+    print(f"\nThe shipped candidates: sticky strike with the last {PLAIN_LAST_DAYS} days re-marked plainly, "
+          f"capped at the sold-at VIX, and both.\n")
+    print(f"{'':<24} " + " ".join(f"{a:>13}" for a in TABLE_ARMS))
+    for key, label, fmt in (("win_rate", "months profitable", "{:>13.1%}"), ("mean", "average P&L", "{:>13.3f}"),
+                            ("std", "std dev of P&L", "{:>13.3f}"), ("sharpe", "annualized Sharpe", "{:>13.2f}"),
+                            ("worst", "worst month", "{:>13.3f}")):
+        print(f"{label:<24} " + " ".join(fmt.format(stats[a][key]) for a in TABLE_ARMS))
+    print(f"{'corr. with re-marked':<24} " + " ".join(f"{corr[a]:>13.3f}" for a in TABLE_ARMS))
+    for y, block in by_year.items():
+        tag = "" if block["spike_months"] else " (no spike month; worst re-marked)"
+        for label, r in block["months"].items():
+            print(f"{label + ' VIX ' + format(r['vix_max'], '.0f') + tag:<24} " + " ".join(f"{r[a]:>13.3f}" for a in TABLE_ARMS))
+    print(f"\nCap on the sticky level bound on {frame['days_sticky_capped'].sum() / n_days:.1%} of hedge days; "
+          f"the extrapolated week marked the strike {frame['last_week_pts'].mean():+.2f} points from VIX on average "
+          f"({frame['last_week_pts'].median():+.2f} median)")
+    print(f"Ships: {shipped} (rule: best Sharpe of {', '.join(ELIGIBLE)}; two within 0.02 go to the better worst month)")
+    scored2 = candidate_verdicts(stats, frame, shipped)
+    print("\nPredictions, scored:")
+    for v in scored2:
+        print(f"  [{'held' if v['held'] else 'FAILED'}] {v['claim']}\n         measured: {v['measured']}")
+
+    first_pass = {"n": int(len(frame)), "from": str(frame.index[0].date()), "to": str(frame.index[-1].date()),
                    "limits": list(LIMITS),
                    "arms": {a: {k: float(v) for k, v in stats[a].items()} for a in ARMS},
                    "march_2020": {a: float(m[a]) for a in ARMS},
@@ -294,7 +479,38 @@ def main() -> None:
                    "correlation_sticky_strike_vol": float(frame["sticky-strike"].corr(frame["strike-vol"])),
                    "tape_agreement": agree, "verdicts": scored,
                    "monthly": {a: [round(float(x), 5) for x in frame[a]] for a in ARMS},
-                   "months": [f"{d:%Y-%m}" for d in frame.index]}, fh, indent=1)
+                   "months": [f"{d:%Y-%m}" for d in frame.index]}
+    # The first pass's keys were saved from the tape downloaded on 18 Nov.
+    # Yahoo re-adjusts SPY's history by a few 1e-5 between downloads, and
+    # the cached tape is not that download, so a re-run keeps the saved
+    # first-pass keys as they are and reports how far this tape is from
+    # them, the way the first pass did against remark_study.json. Delete the
+    # file to write the first pass afresh.
+    tape_vs_saved = {}
+    if os.path.exists(OUT):
+        with open(OUT) as fh:
+            saved = json.load(fh)
+        if saved.get("months") == first_pass["months"]:
+            tape_vs_saved = {a: float(np.abs(np.asarray(first_pass["monthly"][a]) - np.asarray(saved["monthly"][a])).max())
+                             for a in ARMS}
+            first_pass = {k: saved.get(k, v) for k, v in first_pass.items()}
+            print("First-pass keys kept from the saved file; this tape against them: "
+                  + "; ".join(f"{a} {d:.2e}" for a, d in tape_vs_saved.items()))
+    with open(OUT, "w") as fh:
+        json.dump({**first_pass,
+                   # the second pass
+                   "candidates": {"plain_last_days": PLAIN_LAST_DAYS, "tape_end": TAPE_END,
+                                  "tape_vs_first_pass": tape_vs_saved,
+                                  "arms": {a: {k: float(v) for k, v in stats[a].items()} for a in CANDIDATES},
+                                  "correlation_with_re_marked": corr,
+                                  "spike_months_by_year": by_year,
+                                  "cap_share_of_days": float(frame["days_sticky_capped"].sum() / n_days),
+                                  "last_week_pts": {"mean": float(frame["last_week_pts"].mean()),
+                                                    "median": float(frame["last_week_pts"].median())},
+                                  "eligible": list(ELIGIBLE), "shipped": shipped,
+                                  "verdicts": scored2,
+                                  "monthly": {a: [round(float(x), 5) for x in frame[a]] for a in CANDIDATES}}},
+                  fh, indent=1)
     print(f"\nwrote {OUT}")
 
 

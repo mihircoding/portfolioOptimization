@@ -421,6 +421,15 @@ Sharpe of any arm (0.631, 2.23); a limit on how fast the delta may move
 gets half of March back and raises the std, because a slow hedge is a
 reversal trade on a tape with −0.10 daily autocorrelation, and it slows the
 right hedges by the same rule it slows the wrong ones (October 2008, −3.28).
+The arm that ships is sticky strike with the last five days re-marked
+plainly, so nothing reads the surface's extrapolated week, and never marked
+above the vol the call was sold at: the sold-at arm's worst month (−2.70),
+83% of months profitable against 80%, Sharpe 2.20 against 2.13, chosen by a
+rule written before the run. Re-marking that week plainly on its own cost
+half a point in the three months where the crash came in the last week
+(September and November 2008, February 2020), because at VIX 35 a 6%-out call with five
+days left still has a delta and the extrapolated smile said it did not; the
+cap refuses those up-marks and takes the loss back.
 
 That P&L series is what `multi_strategy.py` allocates, and the March 2020 number
 is the one section 4 of RESULTS.md is about.

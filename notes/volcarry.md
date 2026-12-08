@@ -959,8 +959,8 @@ The caveat the strike-vol arm carried applies here with the sign reversed.
 The surface's shortest fitted expiry was eight days, so the last week is
 the power law extrapolated, and under sticky strike that extrapolated wing
 is subtracted rather than added: in the last week of March 2020 the level
-was 17 to 23, under the 33 sold at. It moves no delta in a crash (0.000
-either way), but in an ordinary month a level under the sold-at vol with
+was 17 to 23, under the 33 sold at. ~~It moves no delta in a crash (0.000
+either way), but~~ in an ordinary month a level under the sold-at vol with
 five days left lowers a near-the-money delta, and that is where part of
 the std comes from. Re-marking the last five days plainly instead puts the
 std at 0.650 - between 0.640 and 0.666, which is what was predicted - with
@@ -997,6 +997,146 @@ speed is not a spike-month tool at all - it binds in ordinary months with
 ordinary gamma. The 0.20 arm is the re-marked arm within 0.001 on the mean
 and 0.016 on the std (the 0.01 letter failed), which is the 149 months it
 never bound against the 37% of months with a day over 0.20.
+
+### The shipped arm: a plain last week, a cap, and both
+
+The last section left two things on the table. The sticky arm's lowest std
+rested on the surface's extrapolated week, and a quick check said
+re-marking that week plainly put the std at 0.650; a second quick check
+said capping the sticky level at the vol the call was sold at kept the
+0.631 and brought the worst month back to the sold-at arm's. Neither was
+an arm. `sticky_study.py` now builds them, behind `with_candidates=True` so
+the first pass's row is unchanged. **sticky-plain** is sticky strike with
+the last five hedge days marked to VIX, the re-marked arm's marks, so
+nothing in it reads the power law below the surface's shortest fitted
+expiry. **sticky-capped** is sticky strike never marked above the VIX the
+call was sold at, the capped arm's rule (that arm caps at the day-one VIX,
+not the VIX less the spread, and so does this one). **sticky-capped-plain**
+is both, the cap applied last so a plain mark is capped too.
+`sticky_hedge_vols()` is the one function, and with both switches off it
+hands the pinned level back. The capped arm is run again so the table can
+hold it.
+
+Which arm ships was decided by a rule written before the run and kept in
+`select_shipped_arm()`: the two arms that read the extrapolated week,
+sticky-strike and sticky-capped, are not eligible whatever their numbers;
+of the other six the best Sharpe ships, and two Sharpes within 0.02 of each
+other go to the better worst month. Six predictions written first; three
+failed.
+
+One note on the tape. The first pass ran on the tape downloaded on 18
+November; this one runs on the cached tape, which ends 13 November and
+differs from that download by up to 1e-4 in any month's P&L, which is how
+much Yahoo re-adjusts SPY's history between downloads. The first pass's
+saved keys are kept as they were, the second pass's are new under
+`candidates`, and the file records the gap.
+
+```
+                       sold-at  re-marked   capped  strike-vol  sticky-strike  sticky-plain  sticky-capped  capped-plain
+months profitable        80.3%      81.5%    80.7%       81.9%          84.0%         84.9%          83.2%         83.2%
+average P&L              0.394      0.412    0.407       0.393          0.407         0.407          0.400         0.403
+std dev of P&L           0.640      0.704    0.644       0.666          0.631         0.650          0.631         0.635
+annualized Sharpe         2.13       2.03     2.19        2.05           2.23          2.17           2.20          2.20
+worst month             -2.697     -4.324   -2.702      -3.845         -3.247        -3.244         -2.698        -2.698
+corr. with re-marked     0.957      1.000    0.965       0.972          0.954         0.965          0.938         0.949
+
+2008-09  VIX to 47      -1.977     -2.395   -1.975      -2.337         -2.229        -2.727         -2.002        -2.070
+2008-10  VIX to 80      -1.184     -2.258   -1.184      -1.738         -0.926        -0.962         -0.882        -0.882
+2008-11  VIX to 81      -1.505     -1.682   -1.537      -1.332         -1.007        -1.410         -1.033        -1.481
+2020-02  VIX to 40      -0.868     -1.507   -0.897      -1.079         -0.871        -1.402         -0.860        -0.885
+2020-03  VIX to 83      -2.697     -4.324   -2.702      -3.845         -3.247        -3.244         -2.698        -2.698
+2020-06  VIX to 41       0.039      0.234    0.047       0.510          0.376         0.352          0.050         0.050
+2020-10  VIX to 40       0.536      0.609    0.541       0.722          0.685         0.625          0.556         0.536
+2022-01  VIX to 32      -0.008     -0.376   -0.008      -0.212          0.107         0.120          0.110         0.110
+2022-02  VIX to 33      -0.057     -0.100   -0.070      -0.018          0.027         0.086          0.004         0.004
+2022-04  VIX to 34      -0.063     -0.327   -0.067      -0.201          0.130         0.041          0.134         0.121
+24 spike months         -0.590     -0.759   -0.595      -0.609         -0.483        -0.572         -0.520        -0.552
+  ... beat sold-at                     10        7          14             16            16             16            11
+214 calm months          0.505      0.544    0.519       0.506          0.507         0.516          0.503         0.511
+```
+
+**The extrapolated week was a crash hedge in the months where the crash
+came late.** Prediction 13 said the plain week would leave March 2020 and
+October 2008 alone, since the last section had measured 0.000 of delta
+either way in March. It left March alone to 0.003 and moved October by
+0.036, and the months that moved were September 2008 (-2.23 to -2.73),
+November 2008 (-1.01 to -1.41) and February 2020 (-0.87 to -1.40): the
+months where the sell-off landed in the last five days. On 24 September
+2008 the index was 6.5% under the strike with five days left, VIX was 35
+and the pinned level was 19. A 6.5%-out call with five days to run has a
+delta of 0.09 at 35 and 0.007 at 19, so the plain arm bought 0.08 of stock
+that day and was long 0.09 into 29 September's -7.8%; the sticky arm held
+0.005. February 2020 is the same shape: on 26 February the index was 4%
+under the strike, VIX 28, the level 17.5, and the plain delta of 0.16
+against the sticky arm's 0.06 was long into 27 February's -4.5%. The
+struck sentence was right for a crash that comes in the first two weeks,
+where the index is 20% out by the last week and no vol gives the call a
+delta, and wrong for one that comes in the last. Over the tape the plain
+week cost the sticky arm 2.14 across the 24 spike months and paid 2.12
+back across the 214 calm months, so the mean is the same to the third
+decimal and the win rate rises to 84.9%, the best of any arm, and the std
+going 0.631 to 0.650 is the same money moved from the calm months into the
+spike months. The correlation with re-marked rose to 0.965 as called for;
+five of the twenty-one marks are now that arm's.
+
+**The cap takes the plain week's loss back, and the two together are the
+capped arm with the put wing kept.** sticky-capped held to the letter of
+prediction 14: March 2020 at -2.698 against the sold-at arm's -2.697,
+since the level ran over 33.4 on nearly every day and the cap held it
+there; October 2008 at -0.88, better than the sticky arm's -0.93, because
+the cap bound early in the month while the level was over 39.8 and then
+let the put wing mark the strike down to 37 once the index was 15% under;
+a mean 0.007 under the sticky arm's, the up-marks it gives away; and a
+correlation with re-marked of 0.938, the lowest of any arm. The cap binds
+on 35% of hedge days against the re-mark cap's 42%, because the level was
+under the sold-at vol on 3,011 of the 4,998 days already. Then the
+combination failed prediction 15 in the good direction: std 0.635 against
+the 0.640 to 0.650 called for, Sharpe 2.20 against the capped arm's 2.19.
+The plain week's half-point losses were up-marks, VIX at 35 against a
+strike sold at 22, and the cap refuses them: September 2008 goes -2.73 to
+-2.07 and February 2020 -1.40 to -0.89, and only November 2008 stays near
+where the plain week put it (-1.48 against -1.41), because that call was
+sold at 54 and a plain mark capped at 54 is still twice the 19 to 34 the
+pinned smile read in its last week. What is left is the capped arm with one
+change, that on the sixteen days the smile is read a sell-off marks the
+strike down by the put wing instead of to VIX, which is October 2008 at
+-0.88 against -1.18 and January 2008 better by 0.38. That change is worth
+0.009 of std and 0.004 of mean the wrong way (0.403 against 0.407). The
+extrapolated week is worth 0.004 of std once the cap is on (0.631 against
+0.635), so the title the first pass worried about rests on the up-marks
+the cap removes, not on the week.
+
+2022 held (prediction 17): three spike months, VIX never past 34, every
+arm within 0.5 of every other, and the four sticky arms the only ones in
+the black in all three. A grind is where pinning the smile is at its best
+and where it matters least.
+
+**sticky-capped-plain ships, and prediction 18 was the wrong way round.**
+The rule said best Sharpe; the Sharpes were 2.201 for sticky-capped-plain
+and 2.166 for sticky-plain, outside the 0.02 band, so the cap wins without
+the worst month having to decide it (it would have: -2.70 against -3.24).
+The prediction said the cap would cost more mean than the plain week costs
+std. It cost 0.004 of mean and bought 0.015 of std, because the mean the
+cap gives up is the up-marks' half a cent and the std it takes back is the
+whole of the plain week's loss in the late-crash months. The shipped arm
+has the sold-at arm's worst month (-2.698), the best spike-month mean of
+any arm that does not read the extrapolated week (-0.552), 83.2% of months
+profitable against 80.3%, and a Sharpe of 2.20 against 2.13, on the same
+premium and the same 238 months. It beats the sold-at hedge in 11 of the
+24 spike months, five fewer than the sticky arm, and the five are the ones
+the extrapolated week bought.
+
+What it does not model. The cap is at the day-one VIX, not at a running
+mark, so a call sold at 12 in a month that runs to 20 never marks above 12
+whatever the smile says, which is what the capped arm assumed too. The
+plain week is five hedge days, not the days past the surface's shortest
+fitted expiry (eight), so the sixth and seventh days before expiry still
+read the extrapolation; moving the boundary is a one-constant change
+(`PLAIN_LAST_DAYS`) and was not run. And the rule for shipping was a
+Sharpe on 238 months, where the gap between 2.17 and 2.20 is well inside
+the sampling error of either; what the rule guarantees is that the choice
+was made before the numbers were seen, not that it was the right one. The
+whole section was about ten minutes of compute.
 
 ## Things to notice when comparing to the market
 
