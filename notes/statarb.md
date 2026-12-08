@@ -734,9 +734,118 @@ The reading the project has carried for three sections — that something happen
 competitors after a two-sigma move — has now been tested with the factor hedged out and with the
 loud days removed, and what is left is a cross-sectional reversal portfolio and a sector sign that
 chooses a fraction of it. A pairs trade on a full cross-section with a shared window is not 4,950
-spreads; it is one portfolio. Testing a pair-level mechanism needs a pair-level book: pairs that
+spreads; it is one portfolio. ~~Testing a pair-level mechanism needs a pair-level book: pairs that
 share no names, or a spread hedged against the *rest of the book* rather than against the market,
-so that what is traded is actually the residual between two names.
+so that what is traded is actually the residual between two names.~~ (The next section runs the
+first of those, 200 times over. Fifty pairs that share no names hold half the reversal tilt and
+carry 85% of the correlation with the reversal portfolio: the residual is there and it is small.)
+
+## Fifty pairs that share no names, drawn two hundred times
+
+The last section ended on the names. A name in 99 pairs is held 99 times, its partners average
+out, and what is left is the name's own move against its own 60-day window, in every name at
+once: a book of all 4,950 pairs is a cross-sectional reversal portfolio, and the sector reading was
+only ever tested on two sizes of it. So `disjoint_study.py` takes the partners away. A draw is a
+perfect matching of the hundred names — 50 pairs, every name in exactly one of them — and its book
+is the equal-weight book of those 50 under the shipped rules (60-day z-score, enter at 2, exit at
+0.5, 5bps a side). A draw is repeated 200 times with a fresh matching, so the answer is a
+distribution and not a number, and there are four kinds: *random* (sectors ignored; about six of
+the fifty land in the same sector by chance), *cross* (a random matching with no same-sector pair,
+by rejection, so it is uniform over the matchings that qualify), *same* (a random matching inside
+each sector — 47 pairs on 94 names, since Materials has one name and five sectors have an odd
+count), and *overlap* (50 pairs drawn from the 4,950 with no constraint, as the control for whether
+it is the overlap that matters or just the count). Every pair's daily P&L is computed once and a
+draw is a column selection, so the whole run is about a minute; 200 draws is where the 5th and 95th
+percentiles stopped moving. The first thing to know about the random draws is a symmetry: every
+pair sits in a uniform random matching with probability 1/99, so the mean of their returns is the
+full book's return in expectation, and whatever differs is the vol and the holdings. Seven
+predictions were written before the run (they are in the script's docstring) and two failed.
+
+| book | pairs | gross Sharpe | net Sharpe | gross return | daily vol | kurtosis | corr with reversal | weight tilt |
+|---|---|---|---|---|---|---|---|---|
+| everything, reverting | 4,950 | +0.07 | −0.12 | +0.62% | 0.145% | 8.7 | +0.87 | −0.73 |
+| cross sector, reverting | 4,365 | +0.09 | −0.09 | +0.89% | 0.151% | 9.1 | +0.86 | −0.73 |
+| same sector, reverting | 585 | −0.14 | −0.37 | −1.40% | 0.116% | 4.6 | +0.79 | −0.60 |
+| same sector, mirrored | 585 | +0.14 | −0.08 | +1.25% | 0.116% | 4.6 | −0.79 | +0.60 |
+| random, disjoint (mean of 200) | 50 | +0.06 (−0.31 to +0.48) | −0.10 (−0.48 to +0.31) | +0.64% | 0.170% | 6.9 | +0.74 | −0.40 |
+| cross sector, disjoint | 50 | +0.09 (−0.24 to +0.41) | −0.07 (−0.38 to +0.25) | +0.99% | 0.174% | 6.7 | +0.75 | −0.41 |
+| same sector, disjoint, reverting | 47 | −0.05 (−0.44 to +0.33) | −0.24 (−0.63 to +0.13) | −0.64% | 0.138% | 3.3 | +0.65 | −0.36 |
+| same sector, disjoint, mirrored | 47 | +0.05 (−0.33 to +0.44) | −0.14 (−0.53 to +0.26) | +0.48% | 0.138% | 3.3 | −0.65 | +0.36 |
+| 50 pairs, overlap allowed | 50 | +0.05 (−0.34 to +0.44) | −0.10 (−0.47 to +0.31) | +0.48% | 0.180% | 6.3 | +0.70 | −0.36 |
+
+The parentheses are the 5th and 95th percentiles across draws. *Corr with reversal* is the book's
+gross daily P&L against the long-worst-ten short-best-ten 60-day portfolio of the last section;
+*weight tilt* is the correlation, across names on an average day, of the book's weight on a name
+with that name's trailing 60-day return.
+
+### Fifty pairs cost almost nothing in vol, and the draws disagree about everything
+
+The first two predictions held. The random draws average +0.64% gross against the full book's
++0.62%, which is the symmetry, at a gross Sharpe of +0.06 against +0.07 and a net of −0.10 against
+−0.12: the same money on a bigger vol, with the same tickets. The number to read is the vol. A
+book of 50 pairs on 100 names has a daily vol of 0.170%; the book of 4,950 pairs has 0.145%.
+**Adding 4,900 pairs to the book removes 15% of its vol.** Pairs are not independent bets to be
+diversified across; the vol of a pairs book on one cross-section is the cross-section's reversal
+days, and 50 pairs with one partner each carry nearly all of it. And the draws disagree: the 5th to
+95th percentile of gross Sharpe across random matchings runs from −0.31 to +0.48, a range of 0.79,
+with a standard deviation of 0.24 across draws, and 35% of them are positive net. The full book's
++0.07 is one number from the middle of that. Any 50-pair book this project could have shipped is
+a draw from a distribution several times wider than anything the sector, the screen or the hedge
+has moved it by.
+
+### Half the tilt, most of the correlation
+
+The third prediction failed, and the way it failed is the section. With one partner, the partner's
+move counts as much as the name's own, so the holdings should be half as much a reversal portfolio,
+and they are: the weight tilt goes from −0.73 to −0.40, inside the −0.35 to −0.60 that was
+predicted. The P&L does not follow. The correlation of a disjoint book's daily P&L with the
+reversal portfolio is +0.74, not the +0.25 to +0.55 predicted, against +0.87 for the full book. The
+holdings are half as reversal-like and the returns are six-sevenths as reversal-like, and the vol
+says why: a book's P&L is dominated by the days the cross-section moves most, 9 April 2025 is the
+best day in 86% of random draws and 3 April 2025 the worst in 68%, and on a day when the
+cross-section reverses its 60-day move, a book with half a reversal tilt moves with the reversal
+portfolio nearly as well as a book with the whole of it, because that day's return is almost
+entirely that reversal. The pair-level residual that a disjoint book was meant to isolate is there
+— the tilt is lower — but it is small, and the loud days are not. The seventh prediction held and
+agrees: 50 pairs drawn with overlap allowed correlate at +0.70 with the reversal portfolio, within
+0.04 of the disjoint 50. It is the number of partners that decides how much of a reversal
+portfolio the holdings are, and it is the days that decide how much of one the P&L is.
+
+The fourth prediction failed the same way. The same-sector continuation book and the cross-sector
+reverting book, now drawn independently with every name in one pair of each, hold names at +0.26
+instead of +0.76 — written out as weights, the two reverting books now share a third of what
+they shared. Their daily P&L still correlates at **−0.63** (−0.70 to −0.55 across draws), not the
+−0.50 to −0.20 predicted, against −0.89 for the full books. The last section said the two books
+moved together because they held the same names. They did, and taking two-thirds of that away
+takes away a third of the correlation. What is left is not names and not the market factor, which
+the last section hedged out to no effect; it is that any book tilted toward the cross-section's
+60-day reversal, in any names, is paid or charged on the same few days, and the sector sign only
+chooses which.
+
+### The sector reading, on the book it was meant for
+
+The fifth and sixth predictions held. Same-sector disjoint books reverting have the lower gross
+Sharpe in 68% of paired draws, −0.05 against +0.09, a mean gap of 0.13 (the per-pair means were
+−0.0001 against +0.050, and a book is dollar-weighted where a mean of Sharpes is not, as before).
+Mirrored, the 47 same-sector pairs make +0.48% gross and −1.6% net over five years, +0.05 and
+−0.14, positive net in 29% of draws against 43% for the cross-sector reverting book. The reading
+survives on a pair-level book, in the direction it always had, and it is worth what it was always
+worth: a gap of 0.13 of gross Sharpe whose draw-to-draw standard deviation is 0.29.
+Kurtosis comes down from 8.7 to 6.9 on the random draws and the April days keep their places,
+which is the sixth prediction and the same mechanism as the third.
+
+### What this does not model
+
+A spread hedged against the rest of the book, the other half of what the last section asked for,
+is not run; the result here says what it would find, since the thing the books share is the
+reversal days and not the names, but it is a claim and not a measurement. The matchings are
+uniform, so a same-sector draw holds Financials at 9 pairs and Utilities at 1, and a sector with an
+odd count drops a different name each draw. 200 draws put the standard error on the means at
+about 0.02 of Sharpe, which is enough for the ranges above and not enough to rank anything inside
+them. And nothing here changes what a pair is: the question from the start of this project was
+whether two names tied by a cointegration test, or by a sector, revert to each other, and the
+answer across seven sections is that on this universe with this window the thing that reverts is
+the cross-section, a 50-pair book holds most of that and the rest is a reading, not a trade.
 
 ## Stretch goals
 

@@ -282,6 +282,7 @@ python sleeves/statarb/control.py         # trade the 4,020 the screen REJECTED,
 python -m sleeves.statarb.sector_study    # pick the universe by sector instead, and find it is worse
 python -m sleeves.statarb.continuation_study # trade the sector as the sign of the trade instead
 python -m sleeves.statarb.factor_study    # hedge every spread against the cross-section's first component
+python -m sleeves.statarb.disjoint_study  # 50 pairs that share no names, 200 draws of each kind
 python sleeves/statarb/screen_validity.py # the screen's 5% test rejects 15% of the time
 python sleeves/statarb/survivorship.py    # the bias priced instead of admitted
 python sleeves/statarb/walkforward.py     # refit the formation window, trade out of sample
@@ -370,6 +371,14 @@ Hedge the first principal component out of every spread and the tails go
 the same names, because a book of pairs on a full cross-section with a shared
 window is one 60-day reversal portfolio, and the sector sign only sizes a
 fraction of its own short.
+Take the partners away — 50 pairs with every name in exactly one, drawn 200
+times — and the holdings are half as much a reversal portfolio (weight tilt
+−0.73 to −0.40) while the P&L is still 0.74 correlated with it, the books
+still correlate at 0.63 with a third of the shared names, and 4,900 extra
+pairs turn out to remove 15% of the vol: the vol of a pairs book on one
+cross-section is the cross-section's reversal days, in any names. The
+sector sign holds on the pair-level book, in 68% of draws, on a spread of
+gross Sharpe across draws (−0.31 to +0.48) wider than anything it moves.
 
 ### The volatility sleeve
 
