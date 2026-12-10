@@ -1158,3 +1158,148 @@ def test_the_spike_months_by_year_fall_back_to_the_worst_re_marked_month():
     # 2009 had no ten-point rise, so it shows the worst re-marked month and says so
     assert not out["2009"]["spike_months"]
     assert list(out["2009"]["months"]) == ["2009-02"]
+
+
+# ---------- the plain boundary, the rising cap, and the band ----------
+
+
+def test_the_time_boundary_at_the_shortest_fitted_expiry_is_the_five_day_rule_on_the_hedge_clock():
+    from sleeves.volcarry.boundary_study import SURFACE_SHORTEST_T, extrapolated_in_time
+    from sleeves.volcarry.hedging_study import T_YEARS
+    time_left = T_YEARS - np.arange(21) * T_YEARS / 21
+    out = extrapolated_in_time(time_left)
+    # eight calendar days sits between the sixth and the fifth hedge day
+    assert 5 / 252 < SURFACE_SHORTEST_T < 6 / 252
+    assert out.sum() == 5 and out[-5:].all() and not out[:-5].any()
+    # the boundary is a number of years, not of days: at a longer one more days go
+    assert extrapolated_in_time(time_left, shortest_t=8 / 252).sum() == 7
+
+
+def test_the_variance_boundary_moves_with_the_level_and_reaches_expiry_at_a_high_one():
+    from sleeves.volcarry.boundary_study import SURFACE_SHORTEST_THETA, extrapolated_in_variance
+    time_left = (21 - np.arange(21)) / 252
+    # a 10% level reads below the fitted theta for the last five days, a 20%
+    # one for the last day, and past 23% the fitted range covers expiry
+    assert extrapolated_in_variance(0.10, time_left).sum() == 5
+    assert extrapolated_in_variance(0.20, time_left).sum() == 1
+    assert extrapolated_in_variance(0.24, time_left).sum() == 0
+    # and the edge is the fitted number itself
+    edge = np.sqrt(SURFACE_SHORTEST_THETA / time_left[-1])
+    assert extrapolated_in_variance(edge * 0.999, time_left)[-1] and not extrapolated_in_variance(edge * 1.001, time_left)[-1]
+    # a level that varies by day is read day by day
+    levels = np.full(21, 0.30)
+    levels[-3:] = 0.10
+    assert extrapolated_in_variance(levels, time_left).sum() == 3
+
+
+def test_the_new_switches_leave_the_old_path_byte_for_byte_and_a_mask_marks_where_it_says():
+    from sleeves.volcarry.sticky_study import sticky_hedge_vols
+    pinned = np.linspace(0.30, 0.10, 21)
+    vix = np.linspace(0.35, 0.40, 21)
+    for days, cap in ((0, False), (5, False), (0, True), (5, True)):
+        old = sticky_hedge_vols(pinned, vix, 0.20, days, cap)
+        assert np.array_equal(sticky_hedge_vols(pinned, vix, 0.20, days, cap, plain_where=None), old)
+        assert np.array_equal(sticky_hedge_vols(pinned, vix, 0.20, days, cap, plain_where=np.zeros(21, bool)), old)
+    where = np.zeros(21, bool)
+    where[[3, 7, 20]] = True
+    masked = sticky_hedge_vols(pinned, vix, 0.20, plain_where=where)
+    assert np.array_equal(masked[where], vix[where]) and np.array_equal(masked[~where], pinned[~where])
+    # an array cap is a cap per day, applied after the plain marks
+    cap = np.full(21, 0.25)
+    cap[10:] = 0.12
+    capped = sticky_hedge_vols(pinned, vix, 0.20, plain_where=where, cap=cap)
+    assert np.all(capped <= cap + 1e-15)
+    assert capped[3] == pytest.approx(min(vix[3], 0.25)) and capped[20] == pytest.approx(0.12)
+
+
+def test_a_rising_cap_is_the_running_high_of_vix_floored_at_the_sold_vol():
+    from sleeves.volcarry.boundary_study import rising_cap
+    vix = np.array([0.20, 0.25, 0.22, 0.30, 0.18, 0.18])
+    out = rising_cap(vix, 0.20)
+    assert np.array_equal(out, [0.20, 0.25, 0.25, 0.30, 0.30, 0.30])
+    # it never sits under the sold vol, and never falls
+    assert np.array_equal(rising_cap(vix, 0.28), [0.28, 0.28, 0.28, 0.30, 0.30, 0.30])
+    assert np.all(np.diff(rising_cap(vix, 0.0)) >= 0)
+    # on a day VIX makes a new high the cap is VIX, so a plain mark is never capped there
+    assert out[3] == vix[3]
+
+
+def test_the_boundary_arms_reproduce_the_sticky_study_rows_exactly():
+    from sleeves.volcarry.boundary_study import trade_boundary_ways
+    from sleeves.volcarry.sticky_study import trade_sticky_ways
+    rng = np.random.default_rng(11)
+    idx = pd.bdate_range("2020-02-03", periods=22)
+    spy = pd.Series(300.0 * np.exp(np.cumsum(np.r_[0.0, rng.normal(0, 0.02, 21)])), index=idx)
+    vix = pd.Series(np.clip(20.0 + np.cumsum(np.r_[0.0, rng.normal(0, 2.0, 21)]), 10.0, 60.0), index=idx)
+    window = pd.DataFrame({"spy": spy, "vix": vix})
+    old = trade_sticky_ways(window, with_candidates=True)
+    new = trade_boundary_ways(window)
+    for mine, theirs in (("sold-at", "sold-at"), ("capped", "capped"), ("sticky-plain", "sticky-plain"),
+                         ("sticky-capped", "sticky-capped"), ("shipped", "sticky-capped-plain")):
+        assert new[mine] == old[theirs]
+    assert new["fixed_cap_binds"] == old["days_sticky_capped"]
+    assert new["time_boundary_is_last_days"]
+    # a boundary as long as the month is the capped arm, whatever the smile said
+    whole = trade_boundary_ways(window, eight=21)
+    assert whole["eight-capped"] == pytest.approx(old["capped"])
+
+
+def test_in_a_one_way_sell_off_the_rising_cap_never_binds_and_the_variance_boundary_still_takes_the_last_day():
+    from sleeves.volcarry.boundary_study import trade_boundary_ways
+    idx = pd.bdate_range("2020-02-03", periods=22)
+    spy = pd.Series(300.0 * np.exp(np.linspace(0.0, -0.30, len(idx))), index=idx)
+    vix = pd.Series(np.linspace(20.0, 50.0, len(idx)), index=idx)
+    row = trade_boundary_ways(pd.DataFrame({"spy": spy, "vix": vix}),
+                              option_spread_vol_pts=0.0, option_spread_vix_anchor=None)
+    # VIX makes a new high every day and the index is under the strike, so
+    # the pinned level is under VIX and a cap that may rise has nothing to do
+    assert row["rising_cap_binds"] == 0
+    assert row["rising-cap"] == pytest.approx(row["sticky-plain"])
+    assert row["fixed_cap_binds"] > 0
+    # the level in the last days is well under VIX, so even at a VIX of 50
+    # the smile is read under the fitted theta at the end, and a boundary
+    # that reads nothing below needs more than the last day
+    assert row["theta_days_out"] >= 1 and row["clean_boundary_days"] >= 1
+    assert row["eight_day_reads_below"] == 0
+
+
+def test_the_block_bootstrap_pairs_the_arms_and_agrees_with_the_allocators_to_the_last_digit():
+    from multi_strategy import paired_sharpe_bootstrap
+    from sleeves.volcarry.boundary_study import block_bootstrap_sharpes, gap_band
+    rng = np.random.default_rng(3)
+    a = rng.normal(0.4, 0.6, 60)
+    frame = pd.DataFrame({"a": a, "same": a.copy(), "shifted": a + 0.1, "other": rng.normal(0.4, 0.6, 60)})
+    draws = block_bootstrap_sharpes(frame, ("a", "same", "shifted", "other"), draws=300, block=3, seed=0)
+    # the same months go to every arm: an identical column has identical draws,
+    # and a column shifted up by a constant is ahead in every one of them
+    assert np.array_equal(draws["a"], draws["same"])
+    assert gap_band(draws, "shifted", "a")["share_a_ahead"] == 1.0
+    assert gap_band(draws, "a", "same")["zero_inside"]
+    theirs = paired_sharpe_bootstrap(a, frame["other"].to_numpy(), draws=300, block=3, seed=0)
+    mine = gap_band(draws, "a", "other")
+    assert mine["low"] == pytest.approx(theirs["low"]) and mine["high"] == pytest.approx(theirs["high"])
+    assert 1.0 - mine["share_a_ahead"] == pytest.approx(theirs["p_not_ahead"])
+
+
+def test_the_banded_rule_goes_to_the_worst_month_only_when_zero_is_in_the_band():
+    from sleeves.volcarry.boundary_study import select_shipped_arm_banded
+    stats = {"a": {"sharpe": 2.10, "worst": -2.7}, "b": {"sharpe": 2.20, "worst": -3.2},
+             "c": {"sharpe": 2.19, "worst": -2.7}, "d": {"sharpe": 2.19, "worst": -3.5},
+             "x": {"sharpe": 9.0, "worst": 0.0}}
+    rng = np.random.default_rng(0)
+    noise = rng.normal(0, 0.05, 500)
+    # b against c: a gap of 0.01 under noise of 0.05 holds zero, and c's worst month wins
+    draws = pd.DataFrame({"a": 2.10 + noise, "b": 2.20 + noise, "c": 2.19 + noise + rng.normal(0, 0.05, 500),
+                          "d": 2.19 + noise + rng.normal(0, 0.05, 500), "x": 9.0 + noise})
+    pick = select_shipped_arm_banded(stats, draws, eligible=("a", "b", "c"))
+    assert pick["shipped"] == "c" and pick["decided_by"] == "worst month" and pick["gap"]["zero_inside"]
+    # the same gap with no noise between them is a finding, and the Sharpe decides
+    draws["c"] = 2.19 + noise
+    pick = select_shipped_arm_banded(stats, draws, eligible=("a", "b", "c"))
+    assert pick["shipped"] == "b" and pick["decided_by"] == "Sharpe" and not pick["gap"]["zero_inside"]
+    # a tie with the worse worst month stays with the Sharpe, a tie with the
+    # better one does not, and an arm that is not eligible never ships
+    assert select_shipped_arm_banded(stats, draws, eligible=("b", "d"))["shipped"] == "b"
+    draws["a"] = 2.10 + noise + rng.normal(0, 0.2, 500)
+    assert select_shipped_arm_banded(stats, draws, eligible=("a", "b"))["shipped"] == "a"
+    assert select_shipped_arm_banded(stats, draws, eligible=("a", "b", "c"))["shipped"] != "x"

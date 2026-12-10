@@ -277,11 +277,11 @@ window contains no 2008 and no March 2020, which inflates the volatility sleeve'
 Sharpe by 0.55 — all of it in the risk, almost none in the return the optimizer
 actually acted on.
 
-444 tests.
+452 tests.
 
 ```bash
 pip install -r requirements.txt
-python -m pytest -q                 # 444 passed
+python -m pytest -q                 # 452 passed
 
 # all of it together
 python multi_strategy.py            # allocate across the sleeves, the headline result
@@ -313,6 +313,7 @@ python sleeves/statarb/walkforward.py     # refit the formation window, trade ou
 python sleeves/volcarry/hedging_study.py  # sell and hedge an ATM call monthly since 2007
 python -m sleeves.volcarry.remark_study   # the same hedge at today's vol, the true one, the strike's own, and capped
 python -m sleeves.volcarry.sticky_study   # sticky strike proper, and a limit on how fast the delta may move
+python -m sleeves.volcarry.boundary_study # the plain boundary where the data ends, a cap that may rise, a band on every gap
 python sleeves/volcarry/ssvi_study.py     # one arbitrage-free surface, not six smiles
 python sleeves/volcarry/arbitrage_study.py # butterfly and calendar checks on real quotes
 
@@ -459,6 +460,22 @@ half a point in the three months where the crash came in the last week
 (September and November 2008, February 2020), because at VIX 35 a 6%-out call with five
 days left still has a delta and the extrapolated smile said it did not; the
 cap refuses those up-marks and takes the loss back.
+The "eight days" that week was meant to stay clear of turned out to be
+calendar days, so in time the five-day rule already was the boundary; but
+the surface's shape is a power law in total variance, not in time, and on
+that axis the smile is read below its data wherever the pinned level is
+low, which is the last week of the spikes that stopped at 25 to 47 (a
+level of 8 against a VIX of 20, six days out, in October 2018), not March
+2020. The first count of days that reads nothing below the fitted range on
+the whole tape is eight, and that arm now ships: std 0.630, Sharpe 2.22,
+the same worst month, chosen by a rule with a paired block bootstrap in it
+in place of the old 0.02 tie band. The bands are the finding. The shipped
+arm's own Sharpe has a 90% band 1.3 wide, its 0.07 over the sold-at hedge
+clears the band on the paired gap (ahead in 97% of draws) and its 0.03
+over the plain week does not (63%), so the rule that picked between the
+two sticky arms on a Sharpe was picking on a coin. A cap that may rise
+with VIX binds on 13% of days and changes nothing, because the pinned
+level sits under VIX on exactly the days VIX makes a new high.
 
 That P&L series is what `multi_strategy.py` allocates, and the March 2020 number
 is the one section 4 of RESULTS.md is about.

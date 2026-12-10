@@ -158,7 +158,7 @@ def sticky_strike_level(spot, strike, time_left, atm_vol, surface: SSVIParams = 
 
 
 def sticky_hedge_vols(pinned, vix, sold_vol: float, plain_last_days: int = 0,
-                      cap: bool = False) -> np.ndarray:
+                      cap=False, plain_where=None) -> np.ndarray:
     """The hedge vols of a shipped-candidate arm, built from the pinned level.
 
     `plain_last_days` > 0 replaces that many marks at the end of the month
@@ -168,12 +168,24 @@ def sticky_hedge_vols(pinned, vix, sold_vol: float, plain_last_days: int = 0,
     the capped arm's rule. With neither the pinned level comes back as it
     went in. Order matters only in that the cap is applied last, so a plain
     last-week mark is capped too.
+
+    boundary_study.py adds two ways of saying the same two things.
+    `plain_where` is a day-by-day mask of which marks go plain, for a
+    boundary that is not a count of days from the end (the smile's fitted
+    range is a range of total variance, and where that ends depends on the
+    level). `cap` given as an array is a cap per day, which is how a cap
+    that may rise is passed; True is still the one number.
     """
     vols = np.array(pinned, dtype=float)
     vix = np.asarray(vix, dtype=float)
     if plain_last_days:
         vols[-plain_last_days:] = vix[-plain_last_days:]
-    if cap:
+    if plain_where is not None:
+        where = np.asarray(plain_where, dtype=bool)
+        vols[where] = vix[where]
+    if isinstance(cap, np.ndarray):
+        vols = np.minimum(vols, cap)
+    elif cap:
         vols = np.minimum(vols, sold_vol)
     return vols
 

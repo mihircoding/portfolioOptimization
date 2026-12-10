@@ -1130,13 +1130,214 @@ What it does not model. The cap is at the day-one VIX, not at a running
 mark, so a call sold at 12 in a month that runs to 20 never marks above 12
 whatever the smile says, which is what the capped arm assumed too. The
 plain week is five hedge days, not the days past the surface's shortest
-fitted expiry (eight), so the sixth and seventh days before expiry still
-read the extrapolation; moving the boundary is a one-constant change
+fitted expiry (eight), ~~so the sixth and seventh days before expiry still
+read the extrapolation~~ - the eight is calendar days, and 8/365 of a year
+sits between the sixth hedge day and the fifth, so in time the five-day
+rule *is* that boundary; what the sixth and seventh days read below is the
+smile's own axis, total variance, on the 18 days the next section counts;
+moving the boundary is a one-constant change
 (`PLAIN_LAST_DAYS`) and was not run. And the rule for shipping was a
 Sharpe on 238 months, where the gap between 2.17 and 2.20 is well inside
 the sampling error of either; what the rule guarantees is that the choice
 was made before the numbers were seen, not that it was the right one. The
 whole section was about ten minutes of compute.
+
+### The boundary where the data ends, a cap that may rise, and a band on the gap
+
+The three things the last section left. `boundary_study.py` runs them on
+the same 238 months and writes `results/boundary_study.json`;
+`sticky_study.json` is untouched, and the five arms the two files share
+agree to the fifth decimal, which is how that file rounds.
+
+The first is a question of units before it is one of P&L. The "eight
+days" is the first row of `ssvi_study.py`'s table, T x 365 for the
+2026-10-07 slice: eight *calendar* days, T = 8/365 = 0.0219. The hedge
+runs 21 trading days over 21/252, so the hedge day with six days left is
+at 6/252 = 0.0238, inside the fitted range, and the one with five is at
+0.0198, outside it. In the surface's own units the five-day rule already
+was the boundary at the shortest fitted expiry, and `extrapolated_in_time()`
+says so in 238 of 238 months. But the shape the surface was fitted with is
+not a function of T at all. SSVI's smile in log-moneyness depends on one
+number, the at-the-money total variance theta, and the power law phi(theta)
+was fitted over theta from 0.00021 (10.2% at eight days) to 0.064. That is
+the axis the earlier sections meant by "the power law extrapolated below
+the data", and on it the boundary moves with the level the smile is read
+at: a level of 10% is out of range 5.3 trading days from expiry, 20% at
+1.3 days, and past 23% the fitted range reaches expiry.
+`extrapolated_in_variance()` is that boundary, read at the pinned level
+each day, and **theta-plain** and **theta-capped** are the arms that use
+it. **eight-capped** is the literal reading of the last section, a plain
+boundary at eight hedge days (11.6 calendar days), with the cap.
+
+The second is `rising_cap()`: the level is capped at the highest VIX seen
+so far in the trade rather than the first day's, so the cap can only rise.
+**rising-cap** is the shipped arm with that cap in place of the fixed one.
+The third is a paired moving-block bootstrap of the monthly P&Ls, every
+arm resampled on the same months, 2,000 draws of three-month blocks, the
+allocator's `paired_sharpe_bootstrap()` scheme and seed, so every Sharpe
+in the table has a 90% band and every gap between two arms has one. The
+shipping rule is rewritten with the band in it
+(`select_shipped_arm_banded()`): an arm that read the smile below the
+fitted theta on any hedge day of the tape is not eligible, of the rest the
+best Sharpe ships, and when the band on the paired gap to the runner-up
+holds zero the better worst month ships instead. The last rule's 0.02 tie
+band was a number with nothing behind it; this one is measured. Six
+predictions written first; all six failed, most of them by the width of
+the thing they were about.
+
+```
+                       sold-at   capped  sticky-plain  sticky-capped  shipped  eight-capped  theta-plain  theta-capped  rising-cap
+months profitable        80.3%    80.7%         84.9%          83.2%    83.2%         82.4%        84.0%         83.2%       84.9%
+average P&L              0.394    0.407         0.407          0.400    0.403         0.404        0.408         0.401       0.407
+std dev of P&L           0.640    0.644         0.650          0.631    0.635         0.630        0.631         0.629       0.651
+annualized Sharpe         2.13     2.19          2.17           2.20     2.20          2.22         2.24          2.21        2.16
+  90% band, low           1.57     1.62          1.55           1.64     1.63          1.66         1.65          1.65        1.54
+  90% band, high          2.84     2.92          2.99           2.90     2.94          2.95         3.01          2.92        2.99
+worst month             -2.697   -2.702        -3.244         -2.698   -2.698        -2.698       -3.247        -2.698      -3.244
+reads below fitted theta     0        0            18            609       18             0            0             0          18
+
+2008-09  VIX to 47      -1.977   -1.975        -2.727         -2.002   -2.070        -2.068       -2.226        -2.002      -2.727
+2008-10  VIX to 80      -1.184   -1.184        -0.962         -0.882   -0.882        -0.923       -0.926        -0.882      -0.962
+2008-11  VIX to 81      -1.505   -1.537        -1.410         -1.033   -1.481        -1.359       -1.006        -1.033      -1.410
+2020-02  VIX to 40      -0.868   -0.897        -1.402         -0.860   -0.885        -0.926       -1.024        -0.864      -1.457
+2020-03  VIX to 83      -2.697   -2.702        -3.244         -2.698   -2.698        -2.698       -3.247        -2.698      -3.244
+2020-06  VIX to 41       0.039    0.047         0.352          0.050    0.050         0.050        0.376         0.050       0.230
+2022-04  VIX to 34      -0.063   -0.067         0.041          0.134    0.121        -0.077       -0.017         0.120       0.041
+24 spike months         -0.590   -0.595        -0.572         -0.520   -0.552        -0.547       -0.495        -0.518      -0.581
+  ... beat sold-at                    7            16             16       11            12           17            15          16
+214 calm months          0.505    0.519         0.516          0.503    0.511         0.511        0.509         0.504       0.518
+
+paired gap, shipped minus the arm, with its 90% band
+                        +0.067   +0.012        +0.035         +0.004           -0.022       -0.039        -0.006      +0.037
+                        +0.008   -0.049        -0.165         -0.061           -0.062       -0.194        -0.065      -0.162
+                        +0.140   +0.080        +0.176         +0.083           +0.018       +0.107        +0.064      +0.179
+shipped ahead in           97%      61%           63%            57%              18%          34%           48%         63%
+```
+
+**In variance the big crashes are inside the data and the small ones are
+not, because the smile is read at the pinned level and not at VIX.**
+Prediction 20 said the variance boundary would spare the spike months,
+since at VIX 35 and up theta at one day left is over 0.00021. It takes
+out 12.2% of hedge days (2.6 a month; none in 16 months, seven in six),
+and 48 of them are in the 24 spike months: two a month, against 2.6 in a
+calm one. The months the prediction was about are inside the data. March
+2020 reads the smile to the last day (the level ran 17 to 36 in the last
+week, and 0.17 squared times 2/252 is 0.00023), and so do October 2008
+and June and October 2020. The days taken out are in the spikes that
+stopped at 25 to 47: one each in September and November 2008, three in
+August 2015, four in February 2018, six in October 2018. Once the index
+is 5% under the strike with a week left, the level is VIX less a put wing
+read at low variance, which is the steep kind: 6 to 11 against a VIX of
+20 to 25 through the last six days of October 2018, and 0.08 squared
+times 6/252 is 0.00015. So the power law is extrapolated in those months
+by its own output, and the five-day arm's 18 reads below the data are the
+same thing on the sixth and seventh days: 12 months, a level of 7.3 to
+9.3 with VIX at 11 to 22, every one a month where the index was under the
+strike with a week to run (2018-10, 2022-12, 2023-08 and -09 among them,
+not the 2017 calm the prediction had in mind). A level of 9 under a VIX
+of 22 is not a quote. It is the fixed point of a smile the fit never saw
+at that variance, steep enough in log-moneyness to put a strike 6% away
+thirteen points over the money. The eight-day arm is the first count of
+days that reads nothing below on the tape (seven would do), which makes
+it eligible, and nothing read at the five-day boundary is.
+
+**Three more plain days moved 204 of 238 months, by 0.03 on average, and
+the std by 0.005 the other way.** Prediction 19 put eight-capped's std between the shipped
+arm's 0.635 and the capped arm's 0.644, on the argument that its last
+eight marks are the capped arm's. It is 0.630, under both ends, and under
+sticky-capped's 0.631 as well. The arms do not sit on a line. The sixth,
+seventh and eighth days before expiry read the pinned smile at a level
+under the sold-at vol on most days the index is under the strike, and the
+capped arm's min(VIX, sold-at) is a higher vol there; swapping one for the
+other moved November 2008 from -1.48 to -1.36 and 2022-04 from +0.12 to
+-0.08, 2022-09 from +0.25 to +0.03 and 2007-11 from +0.28 to +0.04, in no
+direction a month at a time, and the sum across 238 months is 0.001 of
+mean and 0.005 of std. The gap's band is -0.062 to +0.018 and the shipped
+arm is ahead in 18% of draws; the number to remember from this arm is that
+it is the shipped arm with the three days the data did not cover taken
+out, at the shipped arm's numbers.
+
+**theta-capped is sticky-capped in 47 months and a cent or two from it in
+most of the rest, and Brexit is the spike month that shows the
+difference.** Prediction 21 asked theta-capped to match sticky-capped
+within 0.01 in every spike month. It does in 23 of 24 and misses by 0.123
+in June 2016: VIX to 26 on the 24th, the index 5% under the strike on the
+27th with three days left and the level at 9.6 against a VIX of 24, so
+theta-capped marked the last three days plainly and capped (-0.743, the
+sold-at arm's number to the third decimal) where sticky-capped read the
+smile (-0.867). March 2020 is -2.698 to the third decimal as called for, and the
+std is 0.629 against the 0.631 to 0.633 band, the best of any arm the
+sleeve has run, by 0.002, which the bands say is nothing. theta-plain
+holds the sticky arm's worst month (-3.247) and std (0.631) and has the
+best Sharpe in the file, 2.24, from the smile's marks on the days the
+data covers and plain marks on the two it does not; it beats sold-at in
+17 of 24 spike months, the most of any arm.
+
+**A cap that may rise binds on 13% of days and changes nothing, because it
+binds where the delta does not care.** Prediction 22 said under 10% and a
+std between 0.645 and 0.650; it is 12.9% and 0.651, and the arm is
+sticky-plain with noise: 0.407 against 0.407 of mean, March 2020 and
+September 2008 the same to the third decimal, 120 months different, by
+0.12 at most (June 2020) and a cent or two as a rule. The fixed cap binds on 35% of days, in the sell-offs, where
+the level has run over the sold-at vol and the call is out of the money
+with a delta that moves with its vol. The rising cap cannot bind there,
+because the days VIX makes a new high are the days the index is under the
+strike, on the put side of the pinned smile, where the level sits *under*
+VIX. It binds in 106 months never and otherwise on rallies: the index over
+the strike, VIX down from where it was, the level over the running high by
+the call side's dip. The call is in the money there and its delta is near
+one at any vol, so the cap moves the mark and the mark moves nothing. The
+cap that did the work in the last section was the one that refused the
+up-marks in a crash; a cap that can follow VIX up refuses none of them.
+
+**The 0.07 to sold-at is a finding at 90% and the 0.03 to sticky-plain is
+not, and neither is anything between the capped arms.** Prediction 23 said
+both gaps would hold zero. The band on the shipped arm's own Sharpe is
+1.63 to 2.94, 1.31 wide, so the 0.02 tie band was a sixty-fifth of it
+(held), and the gap to sticky-plain is -0.165 to +0.176, ahead in 63% of
+draws (held). The gap to sold-at is +0.008 to +0.140, ahead in 97% of
+draws, and zero is outside the 90% band and on the edge of the 95% one
+(-0.0004). The two arms share the worst month and the tail, so the band on
+their paired gap is 0.13 wide against 0.34 for the gap to sticky-plain,
+and 0.067 clears it.
+What the pairing says about the plain week is the opposite: sticky-plain
+and the shipped arm differ in the late-crash months by half a point each
+way, and the band on their gap is wider than the gap to any other arm. A
+rule that shipped on 2.20 over 2.17 shipped on a coin that came up 63-37.
+
+**eight-capped ships, by the worst month, over an arm whose Sharpe it
+cannot tell from its own.** Prediction 24 had theta-capped shipping over
+theta-plain. The eligible arms are sold-at, capped, eight-capped,
+theta-plain and theta-capped; theta-plain has the best Sharpe (2.24), the
+runner-up is eight-capped (2.22) and not theta-capped (2.21), the band on
+the gap is -0.116 to +0.165, and the rule hands it to eight-capped's
+-2.698 over theta-plain's -3.247. Had theta-capped been second it would
+have gone the same way at the same worst month to the fourth decimal, so
+the prediction failed on which of two arms that agree to 0.001 of std
+came second. The shipped arm is now sticky strike with the last eight
+hedge days marked plainly and the level capped at the sold-at VIX: mean
+0.404, std 0.630, Sharpe 2.22, worst month -2.698, 82.4% of months
+profitable, 12 of 24 spike months beaten. Against the five-day arm it
+shipped over, every one of those numbers is inside the band.
+
+What this does not establish. The variance boundary is read at the pinned
+level, which is the surface's own output, so an arm can be pushed below
+the data by the extrapolation it is meant to avoid; the clean rule is a
+boundary in both T and theta, and the eight-day arm happens to be one.
+The bootstrap resamples months and keeps three of them together, which is
+enough for a crash and the month after it and not for a regime; a
+twelve-month block would widen every band. The rule now has a band in it,
+and a band at 90% on 238 months means an arm will ship over another on
+the worst month more often than on the Sharpe, which is a choice about
+what the rule is for. Next: the eight-day arm's three extra plain days
+on the capped arm's marks are the cheapest place to put a cost (a vol
+spread on the mark), and no arm in this file has paid one; the fitted
+theta range is a 2026 chain's, and refitting the shape on a chain from a
+high-vol day would move 0.00021 and the boundary with it; the band on
+the sold-at gap is the first number in this sleeve that says the sticky
+arms beat the hedge a textbook would run, and it should be re-run with
+the block at 6 and 12 before it is quoted. The section was four seconds
+of compute.
 
 ## Things to notice when comparing to the market
 
