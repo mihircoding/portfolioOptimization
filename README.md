@@ -251,17 +251,37 @@ year's +0.98; through 2022, a year with no loss in it, what moved the
 estimates was 2021 leaving — the window dropped December 2021 and
 re-levered 43% after a June that was half an ordinary month.
 
+Section 26 runs the stretch the cut is built for — September, October
+and November 2008, three losses in a row, which only the 6- and
+12-month frames reach — and finds the cut never saves the month that
+causes it. September was 7 to 12 ordinary months of every estimate and
+set the cut, 17 to 47%; October and November were one or two ordinary
+months of an estimate that already held September, and the cut after
+each was −5% to +11%. What the cuts saved on the two losses they could
+see was less than what they gave back on December's +3.65%, the biggest
+month on the tape, so the net is negative on every row at both frames,
+as it was in 2020 and 2025. The one row above the raw year is the
+sample std at 6 months, which read three losses around a mean of
+−0.65% as a trend with no dispersion and re-levered into December. And
+the flat root's 3× was not read off the whole tape: λ = 0.9978 to the
+192nd power is 0.655, so at the end of 2025 its estimate is still two
+thirds the 36 months it seeded on. The level set on those 36 months
+alone is 2.67×; it has the raw sleeve's Sharpe to the digit, because a
+constant has none of its own, and delivers 5.0% of vol against a 10%
+target, because December 2008 is a third of the seed's mean square and
+the level is set on the rms while the vol it delivers is the std.
+
 [RESULTS.md](RESULTS.md) has the tables, the t-statistic that says in advance
 which of those two regimes you are in, and the check that matters: the overlap
 window contains no 2008 and no March 2020, which inflates the volatility sleeve's
 Sharpe by 0.55 — all of it in the risk, almost none in the return the optimizer
 actually acted on.
 
-431 tests.
+437 tests.
 
 ```bash
 pip install -r requirements.txt
-python -m pytest -q                 # 431 passed
+python -m pytest -q                 # 437 passed
 
 # all of it together
 python multi_strategy.py            # allocate across the sleeves, the headline result
@@ -269,6 +289,7 @@ python holdout.py                   # the thirteen months the main study never s
 python holdout.py --estimator       # the sleeve sized on a root mean square and an EWMA, written beside the rest
 python holdout.py --age             # the EWMA set by the mean age instead, and the momentum sleeve on the same estimators
 python holdout.py --month           # the EWMA set by the weight on March 2020, and the four estimators through 2020 and 2022
+python holdout.py --stress-2008     # the three losses of 2008 at the frames that reach them, and the level set on the first 36 months
 
 # the allocator
 python run_optimization.py          # frontier, walk-forward, Black-Litterman, costs

@@ -2720,16 +2720,275 @@ it never held the part of 2021 that left.
 
 What this does not do: the stress rows are the sleeve alone, with no
 allocator behind them, because no allocator existed in 2020 or 2022;
-the flat root's 3× is a level read off the sleeve's whole tape, and a
+~~the flat root's 3× is a level read off the sleeve's whole tape~~
+(section 26: it is not — the whole tape's rms asks for 3.8×, and the
+flat root's estimate at the end of 2025 is still two thirds the 36
+months it seeded on, 2007 to 2009, so 3× is mostly a level read off the
+first three years), and a
 level is a choice, not an estimate — its +1.28 is section 15's view,
-not a rule a desk could have set in 2010; the three stretches are two
+not a rule a desk could have set in 2010 (section 26 sets one: 2.67×,
+and it has the raw sleeve's Sharpe to the digit, because a constant
+has no Sharpe of its own); the three stretches are two
 V's and a flat year, and the sleeve's history has the other shape too —
 September, October and November 2008 at −1.98%, −1.18% and −1.51%, three
 losses in a row, the sample the mean-age cut is built for — but only the
 6- and 12-month frames reach back that far, and this section did not
-run them; and sixty months is one lag. The month-matched row is a
+run them (section 26 does, and finds the cut never saves the month
+that causes it); and sixty months is one lag. The month-matched row is a
 backtest of where the big month sits, as section 24 said, and what it
 found by running it is that the sleeve cannot tell.
+
+### 26. Run the three losses, and find the cut never saves the month that causes it — the first cut is the whole cut, because the second loss is one ordinary month of an estimate that already holds the first, and the one sized row above the raw year is the sample std that read two losses as a mean and re-levered into December; and the flat root's 3× was two thirds 2007–2009, so the level set on the first 36 months is 2.67×, has the raw Sharpe to the digit, and delivers half the target
+
+Reproduce with: `python holdout.py --stress-2008` (written beside sections
+19–25 in the same results file, without re-running them; the flat root's
+holdout row is re-run and checked against section 25's to the digit)
+
+Section 25 ran the four estimators through 2020 and 2022 and found that
+in both V years no sized sleeve at any window beat the unsized one,
+because the month after the loss was the recovery, and a vol-targeting
+cut is a reaction to a month that is over. It closed on the stretch the
+cut is built for and had not run — September, October and November
+2008, −1.98%, −1.18%, −1.51%, the only place on the tape where the month
+after a loss was another loss — and on the flat root's 3×, which it
+called a level read off the whole tape. This runs both. The tape starts
+in January 2007, so a 24-month window's first estimate is for January
+2009 and only the 6- and 12-month frames were there; they run through
+2008 with section 25's four estimators and the two roots of its
+month-matched decay (the steep root is the mean-age EWMA's λ, 0.9459,
+seeded here on six or twelve months rather than 36; the flat root is
+the 315-month half-life), and the run is read month by month
+(`loss_run_sweep`): leverage into each loss, the cut after it, what the
+cuts saved over the run against holding September's leverage, and what
+they gave back in December 2008, +3.65%, the biggest month on the tape,
+which is the month after the run. Then the level (`honest_level_study`):
+the rule every section since 21 sets leverage by, the 10% target over
+the sleeve's root mean square capped at 10×, on the only months a desk
+had at the start — the first 36, which are the months the flat root's
+recursion seeds on, so the honest level is the flat root's first
+estimate held forever (`level_from_first_months`), and the flat root is
+that level with a tilt. It runs from January 2010 through the holdout
+beside the sleeve unsized, the flat root's own path, and the whole
+tape's rms, scored on the number that sees a level, the drawdown
+(`max_drawdown`). The sleeve alone throughout, as in section 25's stress
+rows. Seven predictions, written first: (1) the cuts compound — every
+estimator but the flat root cuts after each of the three losses at both
+windows, and takes into December under 60% of what it took into
+September; (2) the mean-age EWMA cuts deepest after September at both
+windows, saves the most over the run and gives back the most in
+December, and the net is negative for every estimator at both windows,
+because December alone is bigger than the three losses together; (3)
+so no estimator beats the unsized sleeve's 2008 Sharpe at either window
+— three years, three V's, no exception; (4) the flat root is a constant
+through 2008 at either seed, max over min under 1.03, Sharpe within
+0.02 of the raw; (5) the first 36 months are the noisier ones — they
+hold September to December 2008 — so the level they set is at least 10%
+under the whole tape's; (6) Sharpe does not see a constant, so at the
+first-36 level the holdout Sharpe is the raw +1.29 to the digit, above
+the flat root's +1.28 by exactly the tilt, and the flat root's leverage
+stays within 20% of that level in every month from 2010 to 2025; (7)
+what a level decides is the vol it delivers — at the first-36 level the
+realized vol over 2010 to 2025 is under 9% against the 10% target, and
+over the holdout under the flat root's by the ratio of the levels.
+
+Four held. One held on the net and failed on the reason it gave. Two
+failed, and the two failures are the same sentence.
+
+**2008 at the 6-month frame, 10% / 10×** — the leverage into each of the
+three losses and into December, the cut after each (a negative cut is a
+re-lever), what the cuts saved over September to November against
+holding September's leverage, what they gave back in December, the net,
+and the year's Sharpe and drawdown. The raw year: Sharpe +0.35,
+drawdown −4.6%, the run −4.67% summed, December +3.65%:
+
+| row | Sep in | cut | Oct in | cut | Nov in | cut | Dec in | cut | saved | back | net | Sharpe | maxDD |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| std | 4.08× | 38% | 2.53× | **−5%** | 2.66× | **−4%** | 2.77× | 49% | +4.0% | +4.8% | −0.8% | **+0.36** | −14.4% |
+| rms | 3.92× | 30% | 2.75× | −2% | 2.82× | 11% | 2.51× | 39% | +3.0% | +5.2% | −2.1% | +0.31 | −14.5% |
+| newest | 4.36× | 34% | 2.86× | 3% | 2.78× | 8% | 2.55× | 38% | +4.2% | +6.6% | −2.4% | +0.28 | −15.4% |
+| mean-age | 4.66× | **47%** | 2.45× | 0% | 2.45× | 8% | 2.25× | 43% | **+5.9%** | **+8.8%** | −2.8% | +0.23 | −15.1% |
+| steep root | 4.49× | 17% | 3.72× | 3% | 3.59× | 6% | 3.37× | 28% | +2.3% | +4.1% | −1.8% | +0.32 | −17.6% |
+| flat root | 4.95× | 1% | 4.89× | 0% | 4.88× | 1% | 4.85× | 4% | +0.2% | +0.4% | −0.2% | +0.35 | −21.2% |
+
+**And at 12 months:**
+
+| row | Sep in | cut | Oct in | cut | Nov in | cut | Dec in | cut | saved | back | net | Sharpe | maxDD |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| std | **4.96×** | **35%** | 3.21× | 7% | 2.98× | 10% | 2.70× | 28% | **+5.0%** | **+8.2%** | −3.2% | +0.23 | −17.1% |
+| rms | 3.99× | 19% | 3.25× | 4% | 3.10× | 9% | 2.81× | 28% | +2.2% | +4.3% | −2.1% | +0.33 | −15.6% |
+| newest | 4.39× | 23% | 3.40× | 4% | 3.27× | 7% | 3.04× | 32% | +2.9% | +4.9% | −2.1% | +0.31 | −16.7% |
+| mean-age | 4.44× | 34% | 2.95× | 3% | 2.85× | 8% | 2.62× | 37% | +4.2% | +6.7% | −2.5% | +0.29 | −15.7% |
+| steep root | 4.40× | 17% | 3.67× | 3% | 3.55× | 6% | 3.34× | 28% | +2.1% | +3.9% | −1.7% | +0.32 | −17.3% |
+| flat root | 4.46× | 1% | 4.42× | 0% | 4.41× | 0% | 4.39× | 3% | +0.1% | +0.3% | −0.1% | +0.35 | −19.3% |
+
+Each month in ordinary months of the estimate the sleeve went into it
+with, 6-month frame first:
+
+| row | Sep | Oct | Nov | Dec | | Sep | Oct | Nov | Dec |
+|---|---|---|---|---|---|---|---|---|---|
+| std | 7.8 | 1.1 | 1.9 | 12.2 | | 11.5 | 1.7 | 2.4 | 11.6 |
+| rms | 7.2 | 1.3 | 2.2 | 10.0 | | 7.5 | 1.8 | 2.6 | 12.6 |
+| newest | 8.9 | 1.4 | 2.1 | 10.4 | | 9.0 | 1.9 | 2.9 | 14.7 |
+| mean-age | 10.2 | 1.0 | 1.6 | 8.1 | | 9.2 | 1.5 | 2.2 | 10.9 |
+| steep root | 9.5 | 2.3 | 3.5 | 18.2 | | 9.1 | 2.3 | 3.4 | 17.8 |
+| flat root | 11.5 | 4.0 | 6.5 | 37.5 | | 9.3 | 3.3 | 5.3 | 30.8 |
+
+**The level** — the first-36 rule, the flat root's path, and the whole
+tape's rms, beside the sleeve unsized, on the months the main study saw,
+the holdout, and both; the level is 10% over the rms of the months
+named, capped at 10×, and the cap never comes near:
+
+| row | level | span | ann ret | vol | vol / target | Sharpe | worst | maxDD |
+|---|---|---|---|---|---|---|---|---|
+| unsized | 1.00× | seen (Jan 2010 – Nov 2024, 179 mo) | +4.6% | 1.9% | 0.19 | +2.45 | −2.7% | −3.7% |
+| first 36 months | **2.67×** | | +12.3% | **5.0%** | 0.50 | +2.45 | −7.2% | −9.6% |
+| flat root | 2.67× → 2.99× | | +12.9% | 5.3% | 0.53 | +2.42 | −7.9% | −10.5% |
+| whole tape | 3.82× | | +17.5% | 7.2% | 0.72 | +2.45 | −10.3% | −13.7% |
+| unsized | 1.00× | holdout (Dec 2024 – Dec 2025, 13 mo) | +3.8% | 2.9% | 0.29 | +1.29 | −2.2% | −2.2% |
+| first 36 months | 2.67× | | +10.1% | 7.8% | 0.78 | **+1.29** | −5.9% | −5.9% |
+| flat root | 2.99× → 3.01× | | +11.3% | 8.8% | 0.88 | +1.28 | −6.7% | −6.7% |
+| whole tape | 3.82× | | +14.4% | 11.2% | 1.12 | +1.29 | −8.5% | −8.5% |
+| unsized | 1.00× | all (192 mo) | +4.5% | 2.0% | 0.20 | +2.32 | −2.7% | −3.7% |
+| first 36 months | 2.67× | | +12.1% | 5.2% | 0.52 | +2.32 | −7.2% | −9.6% |
+| flat root | 2.67× → 3.01× | | +12.8% | 5.6% | 0.56 | +2.29 | −7.9% | −10.5% |
+| whole tape | 3.82× | | +17.3% | 7.5% | 0.75 | +2.32 | −10.3% | −13.7% |
+
+**Prediction 1 failed on both letters, and the reason is the section.**
+The cut after September is 17 to 47%; the cut after October is −5% to
++7%, and after November −4% to +11%. The leverage into December is 48
+to 76% of September's, under 60% at four cells of ten — the mean-age at
+both frames, the newest-weight at 6 and the sample std at 12. The cuts did not compound
+because there was nothing left to cut: September was 7 to 12 ordinary
+months of every estimate it went into, and by the time October came the
+estimate held September. October, −1.18%, was 1.0 to 2.3 ordinary months
+of that estimate; November, −1.51%, 1.6 to 3.5. A month worth one ordinary month moves an estimate
+by nothing, whatever the estimator — the rms by √(1 + (k − k<sub>out</sub>)/w),
+the EWMAs by √(λ + (1 − λ)k), both 1 at k = 1 — and the window has a
+month going out as well: the 6-month rms re-levered 2% after October
+because April 2008 (+1.31%, 1.9 ordinary months) left as October (1.3)
+came in, section 23's queue. So the first cut is the whole cut, and the
+second and third losses were taken at the leverage the first one set.
+The biggest cut of the year then came after the gain: 28 to 49% after
+December, which was 8 to 18 ordinary months of an estimate that
+already held three losses. On every row the sleeve went into
+January 2009 lower than it went into any month of the run, one month
+after its best month ever.
+
+**Prediction 2 held on the net and failed on the reason it gave.** The
+net of cutting is negative at every cell: −0.8% to −2.8% at 6 months,
+−1.7% to −3.2% at 12. The mean-age EWMA did cut deepest after September
+at the 6-month frame, 47%, saved the most there, +5.9%, and gave back the
+most, +8.8%; at 12 months all three went to the sample std, 35% / +5.0%
+/ +8.2%, because the std went in highest — 4.96× on a window, September
+2007 to August 2008, whose mean was +0.46% a month and whose sample
+std, with that mean removed, was 0.58% against an rms of 0.72% — and the row that goes in highest has the
+most to save and the most to give back. But the reason the prediction
+wrote down was wrong: December's +3.65% is not bigger than the run's
+−4.67%. The net is negative anyway, because the cut never saves the
+month that causes it. September was taken at full leverage on every
+row; what a cut can save is the losses after the first, October and
+November, −2.69% together, and what it costs is the leverage it took
+off times the month after the run, +3.65%. Three losses in a row are two
+that the cut can see, and the gain that followed was bigger than the two.
+
+**Prediction 3 failed by a hundredth and a half, and the row that beat
+the raw year is the one that sized wrong.** The sample std at 6 months
+has a 2008 Sharpe of +0.36 against the raw +0.35 — the first sized row
+in three years to beat the sleeve unsized — and every other
+cell is below. It got there by re-levering through the run: into October
+at 2.53×, into November at 2.66×, into December at 2.77×, the only row
+whose leverage rose across the three losses. Its window into November
+was May to October 2008, mean −0.27%, and into December June to
+November, mean −0.65%; the sample std measures dispersion around that
+mean, and three losses in a row around a mean of −0.65% are a trend,
+and a trend has no dispersion. The rms of the same six months rose from
+1.02% to 1.15% a month and cut 11%; the sample std fell from 1.08% to
+1.04% and re-levered 4%. Section 23 found six similar wins have no
+risk on the sample std; this is the same estimator on three similar
+losses, and it was right by accident for one month, because the month
+after was a gain. The flat root, which cut nothing, is +0.35 at both
+seeds, the raw year to the second decimal, and its drawdown is the
+deepest in the table, −21.2% and −19.3%, because it carried 4.9× and
+4.5× through the whole run.
+
+**Prediction 4 held.** Max over min 1.03 and 1.02 across the year;
+Sharpe +0.3459 and +0.3461 against the raw +0.3485. A 0.22% weight on
+the month coming in makes September, at 11 ordinary months, a 1.1%
+cut.
+
+**Prediction 5 held, and the finding under it corrects section 25.**
+The first 36 months set 2.67×; the whole tape's rms sets 3.82×, so the
+honest level is 0.70 of the whole tape's. The seed's rms is 1.08% a
+month against 0.68% for the 192 months since, and the gap is four
+months: September to December 2008 are half the seed's mean square,
+December alone a third — December 2008 is 29 ordinary months of the
+rest of the tape, September 9, December 2009 6, November 5. And the
+flat root's 3.0×, which section 25 called a level read off the whole
+tape and "the sleeve's mean square since 2010 with a slow tilt", is
+neither. λ = 0.9978 to the 192nd power is 0.655: at the close of 2025
+the flat root's estimate is still two thirds the 36 months it seeded on
+and one third everything since. It ran 2.67× in January 2010 and 3.00×
+in December 2025, never under the seed's level and never more than 13%
+over it. 3× is 2007 to 2009 with sixteen years of tilt, and the
+sixteen years, which would ask for 4.26× on their own, moved it a
+third of the way there on the variance, a fifth on the leverage.
+
+**Prediction 6 held, which is arithmetic.** The first-36 level's
+holdout Sharpe is +1.2853, the raw sleeve's +1.2853, the flat root's
++1.2818; on the seen span +2.4468 against +2.4468 and +2.4224. Sharpe
+is a ratio of two things that scale together, so every constant level
+has the raw sleeve's, and the only thing on section 25's row that is
+not the raw sleeve is the tilt, which cost 0.0035. The flat root's
+leverage over the first-36 level is between 1.00 and 1.13 in every one
+of the 192 months. A level does not have a Sharpe; what it has is a
+vol and a drawdown.
+
+**Prediction 7 held, and the vol column is the section.** At 2.67× the
+sleeve delivered 5.0% a year on the seen span and 5.2% over everything,
+half the 10% target; the holdout's 7.8% is 0.89 of the flat root's
+8.8%, which is 2.67 over 3.00. Even the whole tape's 3.82× delivered
+7.2% on the seen span, 0.72 of target, and that is the other half of
+the gap: the level is set on the rms and the vol it delivers is the
+std, and on this sleeve the std is 0.82 of the rms (its mean is a third
+of its mean square, section 22's number at Sharpe 2.4). A target over
+the rms delivers 0.82 of itself with a perfect forecast; with the first
+36 months as the forecast it delivers 0.82 × 0.63. The drawdown is
+where the levels differ: −9.6% at 2.67×, −10.5% on the flat root,
+−13.7% at 3.82×, all of them January to March 2020, the raw sleeve's −3.7% at a
+leverage.
+
+So: the stretch the cut was built for does not pay it either, and the
+reason is not that the recovery came. The first loss sets the estimate,
+the second and third are one or two ordinary months of what the first
+one set, and the cut is already made; three losses in a row are two
+the cut can see, at a leverage the first one chose, and the gain after
+the run is one month at the leverage the three of them chose. In 2025
+and 2020 the month after the loss was the recovery, and in 2008 it was
+two more losses and then the biggest month on the tape, and the net of
+cutting is negative on every row in all three. The one row above the
+raw year read the losses as a mean, which is the wrong reading for a
+risk estimator and happened to be the right trade for December. And
+the level section 25 found at the top of the file was not read off the
+whole tape; it was two thirds read off 2007 to 2009, the three years a
+desk starting in 2010 would have had, and the honest version of it —
+those three years and nothing after — is 2.67×, with the raw sleeve's
+Sharpe, half the target's vol, and a 9.6% drawdown. A level is a bet on
+the next sixteen years' mean square, and the first three years' was
+1.6× too high because one December is a third of it.
+
+What this does not do: one run, three months long, at two frames,
+with no allocator behind it because none existed in 2008; the 10× cap
+never binds in 2008, so the rows are the estimators and not the cap;
+the level is a leverage on the sleeve alone, and what 1/N does on three
+sleeves each at a level set on its first 36 months is the allocator
+question this file has not asked; the level is set on the rms and
+delivers the std, so a target over the rms is 0.82 of a target on this
+sleeve by construction, and a rule that sets the level on the std of
+the first 36 months would deliver more of it and be section 22's
+estimator again; and a cut that waits for the second loss — which in
+2008 would have saved November and cost December, and in 2025 and 2020
+would have cut nothing — is the one rule none of these sections has
+run.
 
 ### What this does not establish
 

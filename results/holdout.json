@@ -34194,5 +34194,1660 @@
   "std_leverage_flat_in_2022_at_12": true,
   "rms_leverage_doubles_in_2022_at_12": false,
   "std_sharpe_within_tenth_of_raw_in_2022_at_12": 1.0
+ },
+ "loss_run_sweep": {
+  "span": "2008",
+  "from": "2008-01-01",
+  "to": "2008-12-31",
+  "run": [
+   "2008-09",
+   "2008-10",
+   "2008-11"
+  ],
+  "after": "2008-12",
+  "cap": 10.0,
+  "target": 0.1,
+  "windows": {
+   "6": {
+    "std": {
+     "estimator": "std",
+     "estimator_kwargs": {},
+     "path": [
+      {
+       "month": "2008-09",
+       "raw": -0.0197672330747782,
+       "leverage_into": 4.082188367339504,
+       "scaled": -0.08069356891234826,
+       "in_ordinary_months": 7.813742476574278,
+       "vol_into": 0.024496664779134942,
+       "cut_after": 0.3792555767015563
+      },
+      {
+       "month": "2008-10",
+       "raw": -0.0118411549918514,
+       "leverage_into": 2.533995663879776,
+       "scaled": -0.03000543540467981,
+       "in_ordinary_months": 1.0803913845892952,
+       "vol_into": 0.039463366660577065,
+       "cut_after": -0.05134271635798471
+      },
+      {
+       "month": "2008-11",
+       "raw": -0.0150540294034591,
+       "leverage_into": 2.6640978845027186,
+       "scaled": -0.04010540788699711,
+       "in_ordinary_months": 1.9301324901388917,
+       "vol_into": 0.03753615833025822,
+       "cut_after": -0.038807556492510775
+      },
+      {
+       "month": "2008-12",
+       "raw": 0.0364729095431997,
+       "leverage_into": 2.767485013657136,
+       "scaled": 0.10093823056527751,
+       "in_ordinary_months": 12.226231667578945,
+       "vol_into": 0.03613389033960963,
+       "cut_after": 0.4941236055238021
+      }
+     ],
+     "leverage_into_first": 4.082188367339504,
+     "leverage_into_after": 2.767485013657136,
+     "left_on_into_after": 0.6779415266083855,
+     "cuts_after_each_loss": [
+      0.3792555767015563,
+      -0.05134271635798471,
+      -0.038807556492510775
+     ],
+     "run_scaled_sum": -0.15080441220402518,
+     "run_raw_sum": -0.0466624174700887,
+     "run_scaled_compounded": -0.14404064285880658,
+     "saved_over_run": 0.03968036558431057,
+     "given_back_after": 0.04795105649499829,
+     "net_of_cutting": -0.008270690910687724,
+     "scaled_after": 0.10093823056527751,
+     "mean_leverage": 4.1167760067813814,
+     "leverage_range": 2.452888366068112,
+     "cap_binds_share": 0.0,
+     "run_and_after": {
+      "ann_return": -0.14959854491624303,
+      "ann_vol": 0.2726689518904615,
+      "sharpe": -0.5486453220252991,
+      "worst_month": -0.08069356891234826,
+      "hit_rate": 0.25
+     },
+     "max_drawdown": -0.1440406428588068,
+     "ann_return": 0.06274582004399755,
+     "ann_vol": 0.1726276565791835,
+     "sharpe": 0.3634748990247477,
+     "worst_month": -0.08069356891234826,
+     "hit_rate": 0.5
+    },
+    "rms": {
+     "estimator": "rms",
+     "estimator_kwargs": {},
+     "path": [
+      {
+       "month": "2008-09",
+       "raw": -0.0197672330747782,
+       "leverage_into": 3.9195973688791605,
+       "scaled": -0.07747959474992175,
+       "in_ordinary_months": 7.2037051231345215,
+       "vol_into": 0.025512824555394522,
+       "cut_after": 0.2988447530851207
+      },
+      {
+       "month": "2008-10",
+       "raw": -0.0118411549918514,
+       "leverage_into": 2.748246260983379,
+       "scaled": -0.03254240993208028,
+       "in_ordinary_months": 1.2708101330250685,
+       "vol_into": 0.03638684109924631,
+       "cut_after": -0.024909090795930844
+      },
+      {
+       "month": "2008-11",
+       "raw": -0.0150540294034591,
+       "leverage_into": 2.816702576627791,
+       "scaled": -0.042402723409353776,
+       "in_ordinary_months": 2.15758914303619,
+       "vol_into": 0.03550250595493184,
+       "cut_after": 0.11045091703400689
+      },
+      {
+       "month": "2008-12",
+       "raw": 0.0364729095431997,
+       "leverage_into": 2.5055951940272014,
+       "scaled": 0.09138634686363001,
+       "in_ordinary_months": 10.021757271695638,
+       "vol_into": 0.039910676807801374,
+       "cut_after": 0.38801150744771673
+      }
+     ],
+     "leverage_into_first": 3.9195973688791605,
+     "leverage_into_after": 2.5055951940272014,
+     "left_on_into_after": 0.6392481059205568,
+     "cuts_after_each_loss": [
+      0.2988447530851207,
+      -0.024909090795930844,
+      0.11045091703400689
+     ],
+     "run_scaled_sum": -0.15242472809135582,
+     "run_raw_sum": -0.0466624174700887,
+     "run_scaled_compounded": -0.14534503579479874,
+     "saved_over_run": 0.03047316064994482,
+     "given_back_after": 0.05157277341726315,
+     "net_of_cutting": -0.02109961276731833,
+     "scaled_after": 0.09138634686363001,
+     "mean_leverage": 3.575778420590661,
+     "leverage_range": 1.6640308611366121,
+     "cap_binds_share": 0.0,
+     "run_and_after": {
+      "ann_return": -0.18311514368317744,
+      "ann_vol": 0.2551872284945641,
+      "sharpe": -0.7175717404175581,
+      "worst_month": -0.07747959474992175,
+      "hit_rate": 0.25
+     },
+     "max_drawdown": -0.14534503579479874,
+     "ann_return": 0.04943416086512405,
+     "ann_vol": 0.15845730705593597,
+     "sharpe": 0.3119714816791227,
+     "worst_month": -0.07747959474992175,
+     "hit_rate": 0.5
+    },
+    "ewma": {
+     "estimator": "ewma",
+     "estimator_kwargs": {},
+     "path": [
+      {
+       "month": "2008-09",
+       "raw": -0.0197672330747782,
+       "leverage_into": 4.362225647847045,
+       "scaled": -0.08622913110576787,
+       "in_ordinary_months": 8.922555661506843,
+       "vol_into": 0.02292407776964828,
+       "cut_after": 0.3435280958657897
+      },
+      {
+       "month": "2008-10",
+       "raw": -0.0118411549918514,
+       "leverage_into": 2.863678577305239,
+       "scaled": -0.033909261880715844,
+       "in_ordinary_months": 1.3798056495539621,
+       "vol_into": 0.034920120153324394,
+       "cut_after": 0.030222953241113015
+      },
+      {
+       "month": "2008-11",
+       "raw": -0.0150540294034591,
+       "leverage_into": 2.7771297535657657,
+       "scaled": -0.04180699296740016,
+       "in_ordinary_months": 2.0973895931714956,
+       "vol_into": 0.03600840035349536,
+       "cut_after": 0.08055384177150726
+      },
+      {
+       "month": "2008-12",
+       "raw": 0.0364729095431997,
+       "leverage_into": 2.5534212828180842,
+       "scaled": 0.09313070347390492,
+       "in_ordinary_months": 10.407993515453288,
+       "vol_into": 0.03916314188845288,
+       "cut_after": 0.37597414831337816
+      }
+     ],
+     "leverage_into_first": 4.362225647847045,
+     "leverage_into_after": 2.5534212828180842,
+     "left_on_into_after": 0.5853482806599684,
+     "cuts_after_each_loss": [
+      0.3435280958657897,
+      0.030222953241113015,
+      0.08055384177150726
+     ],
+     "run_scaled_sum": -0.16194538595388386,
+     "run_raw_sum": -0.0466624174700887,
+     "run_scaled_compounded": -0.1541210370486471,
+     "saved_over_run": 0.0416066083246831,
+     "given_back_after": 0.06597235798704605,
+     "net_of_cutting": -0.024365749662362948,
+     "scaled_after": 0.09313070347390492,
+     "mean_leverage": 3.7676554338948596,
+     "leverage_range": 1.755018973958128,
+     "cap_binds_share": 0.0,
+     "run_and_after": {
+      "ann_return": -0.2064440474399368,
+      "ann_vol": 0.26700253595699225,
+      "sharpe": -0.7731913358051027,
+      "worst_month": -0.08622913110576787,
+      "hit_rate": 0.25
+     },
+     "max_drawdown": -0.1541210370486471,
+     "ann_return": 0.04628352829225711,
+     "ann_vol": 0.16684920694814304,
+     "sharpe": 0.27739735260858683,
+     "worst_month": -0.08622913110576787,
+     "hit_rate": 0.5
+    },
+    "ewma_age": {
+     "estimator": "ewma_age",
+     "estimator_kwargs": {},
+     "path": [
+      {
+       "month": "2008-09",
+       "raw": -0.0197672330747782,
+       "leverage_into": 4.65741583466746,
+       "scaled": -0.09206422433003433,
+       "in_ordinary_months": 10.17098568178906,
+       "vol_into": 0.021471134111678482,
+       "cut_after": 0.4744321120486451
+      },
+      {
+       "month": "2008-10",
+       "raw": -0.0118411549918514,
+       "leverage_into": 2.4477882035373737,
+       "scaled": -0.028984639505311542,
+       "in_ordinary_months": 1.0081311927034398,
+       "vol_into": 0.04085320774709468,
+       "cut_after": 0.0011595788998769452
+      },
+      {
+       "month": "2008-11",
+       "raw": -0.0150540294034591,
+       "leverage_into": 2.444949799985184,
+       "scaled": -0.03680634617895841,
+       "in_ordinary_months": 1.625648542854391,
+       "vol_into": 0.04090063526073459,
+       "cut_after": 0.0789400298908487
+      },
+      {
+       "month": "2008-12",
+       "raw": 0.0364729095431997,
+       "leverage_into": 2.2519453896927293,
+       "scaled": 0.0821350004944885,
+       "in_ordinary_months": 8.095389967475551,
+       "vol_into": 0.04440605019007352,
+       "cut_after": 0.4252545401093438
+      }
+     ],
+     "leverage_into_first": 4.65741583466746,
+     "leverage_into_after": 2.2519453896927293,
+     "left_on_into_after": 0.48351821474268647,
+     "cuts_after_each_loss": [
+      0.4744321120486451,
+      0.0011595788998769452,
+      0.0789400298908487
+     ],
+     "run_scaled_sum": -0.1578552100143043,
+     "run_raw_sum": -0.0466624174700887,
+     "run_scaled_compounded": -0.15082961110772986,
+     "saved_over_run": 0.059471071994750324,
+     "given_back_after": 0.08773450594840368,
+     "net_of_cutting": -0.028263433953653355,
+     "scaled_after": 0.0821350004944885,
+     "mean_leverage": 3.6077379628956616,
+     "leverage_range": 2.0681744131028634,
+     "cap_binds_share": 0.0,
+     "run_and_after": {
+      "ann_return": -0.2271606285594474,
+      "ann_vol": 0.25285101242895985,
+      "sharpe": -0.8983971484918205,
+      "worst_month": -0.09206422433003433,
+      "hit_rate": 0.25
+     },
+     "max_drawdown": -0.15082961110772986,
+     "ann_return": 0.03622225169505757,
+     "ann_vol": 0.1605337674948006,
+     "sharpe": 0.22563633969551447,
+     "worst_month": -0.09206422433003433,
+     "hit_rate": 0.5
+    },
+    "month_steep": {
+     "estimator": "ewma_month",
+     "estimator_kwargs": {
+      "lag": 60,
+      "weight": 0.0019266706810600973,
+      "branch": "steep"
+     },
+     "path": [
+      {
+       "month": "2008-09",
+       "raw": -0.0197672330747782,
+       "leverage_into": 4.492352437519869,
+       "scaled": -0.08880137768650322,
+       "in_ordinary_months": 9.46282161482519,
+       "vol_into": 0.02226005225342646,
+       "cut_after": 0.17167037326283463
+      },
+      {
+       "month": "2008-10",
+       "raw": -0.0118411549918514,
+       "leverage_into": 3.7211486177426276,
+       "scaled": -0.04406269753040405,
+       "in_ordinary_months": 2.3298255763870497,
+       "vol_into": 0.0268734227714515,
+       "cut_after": 0.03411278595324929
+      },
+      {
+       "month": "2008-11",
+       "raw": -0.0150540294034591,
+       "leverage_into": 3.594209871445344,
+       "scaled": -0.05410734108694116,
+       "in_ordinary_months": 3.513125231398309,
+       "vol_into": 0.02782252666836811,
+       "cut_after": 0.0617025418736844
+      },
+      {
+       "month": "2008-12",
+       "raw": 0.0364729095431997,
+       "leverage_into": 3.372437986349678,
+       "scaled": 0.12300262561618235,
+       "in_ordinary_months": 18.15557509016966,
+       "vol_into": 0.02965213901775548,
+       "cut_after": 0.27968552628744114
+      }
+     ],
+     "leverage_into_first": 4.492352437519869,
+     "leverage_into_after": 3.372437986349678,
+     "left_on_into_after": 0.7507064579758415,
+     "cuts_after_each_loss": [
+      0.17167037326283463,
+      0.03411278595324929,
+      0.0617025418736844
+     ],
+     "run_scaled_sum": -0.18697141630384842,
+     "run_raw_sum": -0.0466624174700887,
+     "run_scaled_compounded": -0.1760813789550848,
+     "saved_over_run": 0.022652608558474258,
+     "given_back_after": 0.0408465384736525,
+     "net_of_cutting": -0.018193929915178243,
+     "scaled_after": 0.12300262561618235,
+     "mean_leverage": 4.274659462776447,
+     "leverage_range": 1.4108310980856926,
+     "cap_binds_share": 0.0,
+     "run_and_after": {
+      "ann_return": -0.1919063720629982,
+      "ann_vol": 0.3277892903384097,
+      "sharpe": -0.585456504283206,
+      "worst_month": -0.08880137768650322,
+      "hit_rate": 0.25
+     },
+     "max_drawdown": -0.1760813789550848,
+     "ann_return": 0.06284253634942275,
+     "ann_vol": 0.19666468764596587,
+     "sharpe": 0.31954153590883255,
+     "worst_month": -0.08880137768650322,
+     "hit_rate": 0.5
+    },
+    "month_flat": {
+     "estimator": "ewma_month",
+     "estimator_kwargs": {
+      "lag": 60,
+      "weight": 0.0019266706810600973,
+      "branch": "flat"
+     },
+     "path": [
+      {
+       "month": "2008-09",
+       "raw": -0.0197672330747782,
+       "leverage_into": 4.9482400160352675,
+       "scaled": -0.09781301370691335,
+       "in_ordinary_months": 11.480862780514581,
+       "vol_into": 0.020209205631889316,
+       "cut_after": 0.011326674383751234
+      },
+      {
+       "month": "2008-10",
+       "raw": -0.0118411549918514,
+       "leverage_into": 4.892192912600988,
+       "scaled": -0.05792921452814523,
+       "in_ordinary_months": 4.026952675017446,
+       "vol_into": 0.020440731137651297,
+       "cut_after": 0.003311140726227846
+      },
+      {
+       "month": "2008-11",
+       "raw": -0.0150540294034591,
+       "leverage_into": 4.875994173407512,
+       "scaled": -0.07340335965757193,
+       "in_ordinary_months": 6.465663850822631,
+       "vol_into": 0.020508638124585078,
+       "cut_after": 0.005955020151726664
+      },
+      {
+       "month": "2008-12",
+       "raw": 0.0364729095431997,
+       "leverage_into": 4.846957529845168,
+       "scaled": 0.17678264354577347,
+       "in_ordinary_months": 37.50252367083841,
+       "vol_into": 0.02063149911759066,
+       "cut_after": 0.03786428133045572
+      }
+     ],
+     "leverage_into_first": 4.9482400160352675,
+     "leverage_into_after": 4.846957529845168,
+     "left_on_into_after": 0.9795316140967529,
+     "cuts_after_each_loss": [
+      0.011326674383751234,
+      0.003311140726227846,
+      0.005955020151726664
+     ],
+     "run_scaled_sum": -0.2291455878926305,
+     "run_raw_sum": -0.0466624174700887,
+     "run_scaled_compounded": -0.21246327444095758,
+     "saved_over_run": 0.0017512534778055533,
+     "given_back_after": 0.0036940669571218594,
+     "net_of_cutting": -0.001942813479316306,
+     "scaled_after": 0.17678264354577347,
+     "mean_leverage": 4.933501551399078,
+     "leverage_range": 1.0253821449161677,
+     "cap_binds_share": 0.0,
+     "run_and_after": {
+      "ann_return": -0.1570888330405711,
+      "ann_vol": 0.44216678450177394,
+      "sharpe": -0.35527054167484823,
+      "worst_month": -0.09781301370691335,
+      "hit_rate": 0.25
+     },
+     "max_drawdown": -0.2124632744409577,
+     "ann_return": 0.08707851081467902,
+     "ann_vol": 0.25177086189370423,
+     "sharpe": 0.34586413280597544,
+     "worst_month": -0.09781301370691335,
+     "hit_rate": 0.5
+    }
+   },
+   "12": {
+    "std": {
+     "estimator": "std",
+     "estimator_kwargs": {},
+     "path": [
+      {
+       "month": "2008-09",
+       "raw": -0.0197672330747782,
+       "leverage_into": 4.9570985724440275,
+       "scaled": -0.09798812285615138,
+       "in_ordinary_months": 11.522006665046659,
+       "vol_into": 0.020173090879388428,
+       "cut_after": 0.3517589467064153
+      },
+      {
+       "month": "2008-10",
+       "raw": -0.0118411549918514,
+       "leverage_into": 3.2133947998812413,
+       "scaled": -0.03805030587540309,
+       "in_ordinary_months": 1.7373909326540815,
+       "vol_into": 0.031119736673407124,
+       "cut_after": 0.07286919338909914
+      },
+      {
+       "month": "2008-11",
+       "raw": -0.0150540294034591,
+       "leverage_into": 2.9792373127731695,
+       "scaled": -0.04484952610636977,
+       "in_ordinary_months": 2.413775990359132,
+       "vol_into": 0.033565637611767424,
+       "cut_after": 0.09503002406439787
+      },
+      {
+       "month": "2008-12",
+       "raw": 0.0364729095431997,
+       "leverage_into": 2.6961203192467833,
+       "scaled": 0.09833535252147062,
+       "in_ordinary_months": 11.603809866626277,
+       "vol_into": 0.03709033283349056,
+       "cut_after": 0.28019077619752064
+      }
+     ],
+     "leverage_into_first": 4.9570985724440275,
+     "leverage_into_after": 2.6961203192467833,
+     "left_on_into_after": 0.543890802219311,
+     "cuts_after_each_loss": [
+      0.3517589467064153,
+      0.07286919338909914,
+      0.09503002406439787
+     ],
+     "run_scaled_sum": -0.18088795483792425,
+     "run_raw_sum": -0.0466624174700887,
+     "run_scaled_compounded": -0.17122543820372427,
+     "saved_over_run": 0.0504222481898397,
+     "given_back_after": 0.08246445530800475,
+     "net_of_cutting": -0.03204220711816505,
+     "scaled_after": 0.09833535252147062,
+     "mean_leverage": 4.500944789543084,
+     "leverage_range": 2.4547329547858414,
+     "cap_binds_share": 0.0,
+     "run_and_after": {
+      "ann_return": -0.2476578069493609,
+      "ann_vol": 0.2900143893551984,
+      "sharpe": -0.8539500660639262,
+      "worst_month": -0.09798812285615138,
+      "hit_rate": 0.25
+     },
+     "max_drawdown": -0.17122543820372438,
+     "ann_return": 0.04456429654189633,
+     "ann_vol": 0.18994744693467477,
+     "sharpe": 0.23461382219694973,
+     "worst_month": -0.09798812285615138,
+     "hit_rate": 0.5
+    },
+    "rms": {
+     "estimator": "rms",
+     "estimator_kwargs": {},
+     "path": [
+      {
+       "month": "2008-09",
+       "raw": -0.0197672330747782,
+       "leverage_into": 3.9890963579741716,
+       "scaled": -0.0788533974658243,
+       "in_ordinary_months": 7.46142995028392,
+       "vol_into": 0.025068334035125726,
+       "cut_after": 0.18651540672843347
+      },
+      {
+       "month": "2008-10",
+       "raw": -0.0118411549918514,
+       "leverage_into": 3.2450684282877065,
+       "scaled": -0.03842535821851835,
+       "in_ordinary_months": 1.7718097850657466,
+       "vol_into": 0.030815991160089658,
+       "cut_after": 0.04371157486268651
+      },
+      {
+       "month": "2008-11",
+       "raw": -0.0150540294034591,
+       "leverage_into": 3.103221376750068,
+       "scaled": -0.04671598585103835,
+       "in_ordinary_months": 2.618860000841298,
+       "vol_into": 0.032224578223525806,
+       "cut_after": 0.09398444441262932
+      },
+      {
+       "month": "2008-12",
+       "raw": 0.0364729095431997,
+       "leverage_into": 2.8115668397668183,
+       "scaled": 0.102546023021475,
+       "in_ordinary_months": 12.618824205025055,
+       "vol_into": 0.035567356459608006,
+       "cut_after": 0.2830016573217967
+      }
+     ],
+     "leverage_into_first": 3.9890963579741716,
+     "leverage_into_after": 2.8115668397668183,
+     "left_on_into_after": 0.7048129670135741,
+     "cuts_after_each_loss": [
+      0.18651540672843347,
+      0.04371157486268651,
+      0.09398444441262932
+     ],
+     "run_scaled_sum": -0.16399474153538102,
+     "run_raw_sum": -0.0466624174700887,
+     "run_scaled_compounded": -0.1556275268375542,
+     "saved_over_run": 0.02214613804882018,
+     "given_back_after": 0.042947927602024316,
+     "net_of_cutting": -0.020801789553204136,
+     "scaled_after": 0.102546023021475,
+     "mean_leverage": 4.005427149970768,
+     "leverage_range": 1.8060007306981893,
+     "cap_binds_share": 0.0,
+     "run_and_after": {
+      "ann_return": -0.18434615554171804,
+      "ann_vol": 0.27891540198368175,
+      "sharpe": -0.6609393179101074,
+      "worst_month": -0.0788533974658243,
+      "hit_rate": 0.25
+     },
+     "max_drawdown": -0.1556275268375542,
+     "ann_return": 0.05818083821878234,
+     "ann_vol": 0.17506638485991127,
+     "sharpe": 0.3323358637087231,
+     "worst_month": -0.0788533974658243,
+     "hit_rate": 0.5
+    },
+    "ewma": {
+     "estimator": "ewma",
+     "estimator_kwargs": {},
+     "path": [
+      {
+       "month": "2008-09",
+       "raw": -0.0197672330747782,
+       "leverage_into": 4.3875064497387015,
+       "scaled": -0.08672886260907753,
+       "in_ordinary_months": 9.026274731357095,
+       "vol_into": 0.02279198928720789,
+       "cut_after": 0.2259116379618512
+      },
+      {
+       "month": "2008-10",
+       "raw": -0.0118411549918514,
+       "leverage_into": 3.3963176811100446,
+       "scaled": -0.040216324063589375,
+       "in_ordinary_months": 1.9408232654251651,
+       "vol_into": 0.029443653211885714,
+       "cut_after": 0.03703684590993461
+      },
+      {
+       "month": "2008-11",
+       "raw": -0.0150540294034591,
+       "leverage_into": 3.2705287864935855,
+       "scaled": -0.04923463651673384,
+       "in_ordinary_months": 2.9088593195218815,
+       "vol_into": 0.030576095343656177,
+       "cut_after": 0.07115153917169947
+      },
+      {
+       "month": "2008-12",
+       "raw": 0.0364729095431997,
+       "leverage_into": 3.0378256294292165,
+       "scaled": 0.1107983393901855,
+       "in_ordinary_months": 14.73152641394728,
+       "vol_into": 0.03291828175759687,
+       "cut_after": 0.3170988435094112
+      }
+     ],
+     "leverage_into_first": 4.3875064497387015,
+     "leverage_into_after": 3.0378256294292165,
+     "left_on_into_after": 0.6923808920235627,
+     "cuts_after_each_loss": [
+      0.2259116379618512,
+      0.03703684590993461,
+      0.07115153917169947
+     ],
+     "run_scaled_sum": -0.17617982318940076,
+     "run_raw_sum": -0.0466624174700887,
+     "run_scaled_compounded": -0.16661353330031448,
+     "saved_over_run": 0.028551834421013278,
+     "given_back_after": 0.049226786471339413,
+     "net_of_cutting": -0.020674952050326136,
+     "scaled_after": 0.1107983393901855,
+     "mean_leverage": 4.077659900545856,
+     "leverage_range": 1.5353279767752182,
+     "cap_binds_share": 0.0,
+     "run_and_after": {
+      "ann_return": -0.19614445139764575,
+      "ann_vol": 0.30180049813916976,
+      "sharpe": -0.6499142731938015,
+      "worst_month": -0.08672886260907753,
+      "hit_rate": 0.25
+     },
+     "max_drawdown": -0.16661353330031448,
+     "ann_return": 0.05697712618797268,
+     "ann_vol": 0.18393750835562095,
+     "sharpe": 0.3097634990130142,
+     "worst_month": -0.08672886260907753,
+     "hit_rate": 0.5
+    },
+    "ewma_age": {
+     "estimator": "ewma_age",
+     "estimator_kwargs": {},
+     "path": [
+      {
+       "month": "2008-09",
+       "raw": -0.0197672330747782,
+       "leverage_into": 4.439296743036963,
+       "scaled": -0.0877526134077154,
+       "in_ordinary_months": 9.24062539186074,
+       "vol_into": 0.022526090457199107,
+       "cut_after": 0.33595314589650926
+      },
+      {
+       "month": "2008-10",
+       "raw": -0.0118411549918514,
+       "leverage_into": 2.947901036645568,
+       "scaled": -0.03490655307555958,
+       "in_ordinary_months": 1.462160937140229,
+       "vol_into": 0.03392244134280387,
+       "cut_after": 0.033760807720761954
+      },
+      {
+       "month": "2008-11",
+       "raw": -0.0150540294034591,
+       "leverage_into": 2.848377516567542,
+       "scaled": -0.04287955888655958,
+       "in_ordinary_months": 2.206387884367117,
+       "vol_into": 0.03510770584950612,
+       "cut_after": 0.08160133010521464
+      },
+      {
+       "month": "2008-12",
+       "raw": 0.0364729095431997,
+       "leverage_into": 2.6159461225738423,
+       "scaled": 0.09541116629851974,
+       "in_ordinary_months": 10.923948785332545,
+       "vol_into": 0.03822708699428776,
+       "cut_after": 0.37090260437916245
+      }
+     ],
+     "leverage_into_first": 4.439296743036963,
+     "leverage_into_after": 2.6159461225738423,
+     "left_on_into_after": 0.5892703898825763,
+     "cuts_after_each_loss": [
+      0.33595314589650926,
+      0.033760807720761954,
+      0.08160133010521464
+     ],
+     "run_scaled_sum": -0.16553872536983455,
+     "run_raw_sum": -0.0466624174700887,
+     "run_scaled_compounded": -0.1573473593061292,
+     "saved_over_run": 0.04160959252736132,
+     "given_back_after": 0.06650290224568846,
+     "net_of_cutting": -0.024893309718327136,
+     "scaled_after": 0.09541116629851974,
+     "mean_leverage": 3.9423456016153495,
+     "leverage_range": 1.8557359752303035,
+     "cap_binds_share": 0.0,
+     "run_and_after": {
+      "ann_return": -0.21038267721394444,
+      "ann_vol": 0.2729942651187042,
+      "sharpe": -0.7706487062007151,
+      "worst_month": -0.0877526134077154,
+      "hit_rate": 0.25
+     },
+     "max_drawdown": -0.1573473593061291,
+     "ann_return": 0.050517597808620765,
+     "ann_vol": 0.17203864672283437,
+     "sharpe": 0.2936409857373963,
+     "worst_month": -0.0877526134077154,
+     "hit_rate": 0.5
+    },
+    "month_steep": {
+     "estimator": "ewma_month",
+     "estimator_kwargs": {
+      "lag": 60,
+      "weight": 0.0019266706810600973,
+      "branch": "steep"
+     },
+     "path": [
+      {
+       "month": "2008-09",
+       "raw": -0.0197672330747782,
+       "leverage_into": 4.39529656767038,
+       "scaled": -0.08688285168591303,
+       "in_ordinary_months": 9.058355900491632,
+       "vol_into": 0.0227515933135321,
+       "cut_after": 0.16538675797348823
+      },
+      {
+       "month": "2008-10",
+       "raw": -0.0118411549918514,
+       "leverage_into": 3.6683727180113754,
+       "scaled": -0.04343776992185188,
+       "in_ordinary_months": 2.2642078269404875,
+       "vol_into": 0.027260043536200432,
+       "cut_after": 0.03251072763694296
+      },
+      {
+       "month": "2008-11",
+       "raw": -0.0150540294034591,
+       "leverage_into": 3.5491112517053156,
+       "scaled": -0.05342842513931935,
+       "in_ordinary_months": 3.4255159354414224,
+       "vol_into": 0.028176068009125078,
+       "cut_after": 0.05974039865245606
+      },
+      {
+       "month": "2008-12",
+       "raw": 0.0364729095431997,
+       "leverage_into": 3.3370859306665226,
+       "scaled": 0.12171323328708446,
+       "in_ordinary_months": 17.776933388635495,
+       "vol_into": 0.029966264602609982,
+       "cut_after": 0.27583012967234555
+      }
+     ],
+     "leverage_into_first": 4.39529656767038,
+     "leverage_into_after": 3.3370859306665226,
+     "left_on_into_after": 0.759240219468345,
+     "cuts_after_each_loss": [
+      0.16538675797348823,
+      0.03251072763694296,
+      0.05974039865245606
+     ],
+     "run_scaled_sum": -0.18374904674708425,
+     "run_raw_sum": -0.0466624174700887,
+     "run_scaled_compounded": -0.1732138625830949,
+     "saved_over_run": 0.021346116598398995,
+     "given_back_after": 0.038596020841093426,
+     "net_of_cutting": -0.01724990424269443,
+     "scaled_after": 0.12171323328708446,
+     "mean_leverage": 4.1700571622796945,
+     "leverage_range": 1.3758440290416294,
+     "cap_binds_share": 0.0,
+     "run_and_after": {
+      "ann_return": -0.18610744037999938,
+      "ann_vol": 0.32337017181560346,
+      "sharpe": -0.5755244503074455,
+      "worst_month": -0.08688285168591303,
+      "hit_rate": 0.25
+     },
+     "max_drawdown": -0.1732138625830949,
+     "ann_return": 0.06132384535941611,
+     "ann_vol": 0.19323030194533178,
+     "sharpe": 0.3173614321462153,
+     "worst_month": -0.08688285168591303,
+     "hit_rate": 0.5
+    },
+    "month_flat": {
+     "estimator": "ewma_month",
+     "estimator_kwargs": {
+      "lag": 60,
+      "weight": 0.0019266706810600973,
+      "branch": "flat"
+     },
+     "path": [
+      {
+       "month": "2008-09",
+       "raw": -0.0197672330747782,
+       "leverage_into": 4.461040646922949,
+       "scaled": -0.08818243022378525,
+       "in_ordinary_months": 9.331369200207304,
+       "vol_into": 0.02241629429424188,
+       "cut_after": 0.009035090810328161
+      },
+      {
+       "month": "2008-10",
+       "raw": -0.0118411549918514,
+       "leverage_into": 4.4207347395694345,
+       "scaled": -0.052346605229103504,
+       "in_ordinary_months": 3.288200494813927,
+       "vol_into": 0.02262067413928113,
+       "cut_after": 0.0025060649841964766
+      },
+      {
+       "month": "2008-11",
+       "raw": -0.0150540294034591,
+       "leverage_into": 4.409656091034178,
+       "scaled": -0.06638309245357103,
+       "in_ordinary_months": 5.288057956439231,
+       "vol_into": 0.022677505441597242,
+       "cut_after": 0.004680972724020904
+      },
+      {
+       "month": "2008-12",
+       "raw": 0.0364729095431997,
+       "leverage_into": 4.389014611149735,
+       "scaled": 0.16008013289624606,
+       "in_ordinary_months": 30.750778737695764,
+       "vol_into": 0.022784157461212977,
+       "cut_after": 0.031184492124332386
+      }
+     ],
+     "leverage_into_first": 4.461040646922949,
+     "leverage_into_after": 4.389014611149735,
+     "left_on_into_after": 0.9838544318526005,
+     "cuts_after_each_loss": [
+      0.009035090810328161,
+      0.0025060649841964766,
+      0.004680972724020904
+     ],
+     "run_scaled_sum": -0.2069121279064598,
+     "run_raw_sum": -0.0466624174700887,
+     "run_scaled_compounded": -0.19327375282172543,
+     "saved_over_run": 0.0012508131112934084,
+     "given_back_after": 0.002626999087511695,
+     "net_of_cutting": -0.0013761859762182866,
+     "scaled_after": 0.16008013289624606,
+     "mean_leverage": 4.447825278513505,
+     "leverage_range": 1.0185462105621008,
+     "cap_binds_share": 0.0,
+     "run_and_after": {
+      "ann_return": -0.1404959850306412,
+      "ann_vol": 0.4000018152549028,
+      "sharpe": -0.35123836860867635,
+      "worst_month": -0.08818243022378525,
+      "hit_rate": 0.25
+     },
+     "max_drawdown": -0.19327375282172532,
+     "ann_return": 0.07875045509804797,
+     "ann_vol": 0.22755716834727857,
+     "sharpe": 0.34606888312947215,
+     "worst_month": -0.08818243022378525,
+     "hit_rate": 0.5
+    }
+   }
+  },
+  "raw": {
+   "ann_return": 0.01795745238065843,
+   "ann_vol": 0.051528004375320985,
+   "sharpe": 0.34849889100807174,
+   "worst_month": -0.0197672330747782,
+   "hit_rate": 0.5,
+   "max_drawdown": -0.04595604064569159,
+   "months": 12,
+   "run_sum": -0.0466624174700887,
+   "run_compounded": -0.04595604064569159,
+   "after_return": 0.0364729095431997,
+   "after_bigger_than_run": false,
+   "after_is_biggest_month_on_tape": true,
+   "run_and_after": {
+    "ann_return": -0.03056852378066701,
+    "ann_vol": 0.09081622914110138,
+    "sharpe": -0.3365975891068173,
+    "worst_month": -0.0197672330747782,
+    "hit_rate": 0.25
+   }
+  }
+ },
+ "honest_level": {
+  "seed_months": 36,
+  "target": 0.1,
+  "cap": 10.0,
+  "since": "2010-01",
+  "holdout_from": "2024-12-01",
+  "lam_flat": 0.9978013140812187,
+  "level_first": 2.671203342066697,
+  "level_full": 3.8204827013466454,
+  "level_first_over_full": 0.699179541141529,
+  "seed_rms": 0.037436311352706864,
+  "tape_rms": 0.026174702993617002,
+  "flat_root_first_leverage": 2.671203342066697,
+  "flat_root_last_leverage": 3.002890352409003,
+  "flat_root_over_first_level": {
+   "min": 1.0,
+   "max": 1.1250527911306616,
+   "share_within_twenty_percent": 1.0
+  },
+  "seed_in_ordinary_months": {
+   "2008-12": 28.982135915710007,
+   "2008-09": 8.512974564864539,
+   "2009-12": 6.07253100109794,
+   "2008-11": 4.9373633576587554
+  },
+  "rows": {
+   "unsized": {
+    "spans": {
+     "seen": {
+      "ann_return": 0.04586147494321489,
+      "ann_vol": 0.018743159062276648,
+      "sharpe": 2.44683805919984,
+      "worst_month": -0.0269697425853077,
+      "hit_rate": 0.8044692737430168,
+      "max_drawdown": -0.036523169041360326,
+      "months": 179,
+      "first": "2010-01",
+      "last": "2024-11",
+      "mean_leverage": 1.0,
+      "min_leverage": 1.0,
+      "max_leverage": 1.0,
+      "vol_over_target": 0.18743159062276646,
+      "worst_month_name": "2020-03"
+     },
+     "holdout": {
+      "ann_return": 0.03767364678919689,
+      "ann_vol": 0.029310338681253906,
+      "sharpe": 1.2853364541055925,
+      "worst_month": -0.0221638979979755,
+      "hit_rate": 0.8461538461538461,
+      "max_drawdown": -0.022163897997975468,
+      "months": 13,
+      "first": "2024-12",
+      "last": "2025-12",
+      "mean_leverage": 1.0,
+      "min_leverage": 1.0,
+      "max_leverage": 1.0,
+      "vol_over_target": 0.29310338681253906,
+      "worst_month_name": "2025-04"
+     },
+     "all": {
+      "ann_return": 0.045307090745286584,
+      "ann_vol": 0.019537764651249595,
+      "sharpe": 2.318949560198988,
+      "worst_month": -0.0269697425853077,
+      "hit_rate": 0.8072916666666666,
+      "max_drawdown": -0.036523169041360326,
+      "months": 192,
+      "first": "2010-01",
+      "last": "2025-12",
+      "mean_leverage": 1.0,
+      "min_leverage": 1.0,
+      "max_leverage": 1.0,
+      "vol_over_target": 0.19537764651249595,
+      "worst_month_name": "2020-03"
+     }
+    }
+   },
+   "first 36 months": {
+    "spans": {
+     "seen": {
+      "ann_return": 0.12250532514042373,
+      "ann_vol": 0.05006678912804107,
+      "sharpe": 2.446838059199841,
+      "worst_month": -0.07204166652855244,
+      "hit_rate": 0.8044692737430168,
+      "max_drawdown": -0.09633758549734339,
+      "months": 179,
+      "first": "2010-01",
+      "last": "2024-11",
+      "mean_leverage": 2.671203342066697,
+      "min_leverage": 2.671203342066697,
+      "max_leverage": 2.671203342066697,
+      "vol_over_target": 0.5006678912804107,
+      "worst_month_name": "2020-03"
+     },
+     "holdout": {
+      "ann_return": 0.10063397121114304,
+      "ann_vol": 0.07829387464247221,
+      "sharpe": 1.285336454105593,
+      "worst_month": -0.059204278405417525,
+      "hit_rate": 0.8461538461538461,
+      "max_drawdown": -0.05920427840541753,
+      "months": 13,
+      "first": "2024-12",
+      "last": "2025-12",
+      "mean_leverage": 2.671203342066697,
+      "min_leverage": 2.671203342066697,
+      "max_leverage": 2.671203342066697,
+      "vol_over_target": 0.782938746424722,
+      "worst_month_name": "2025-04"
+     },
+     "all": {
+      "ann_return": 0.12102445221812866,
+      "ann_vol": 0.05218934223293051,
+      "sharpe": 2.3189495601989876,
+      "worst_month": -0.07204166652855244,
+      "hit_rate": 0.8072916666666666,
+      "max_drawdown": -0.09633758549734339,
+      "months": 192,
+      "first": "2010-01",
+      "last": "2025-12",
+      "mean_leverage": 2.671203342066697,
+      "min_leverage": 2.671203342066697,
+      "max_leverage": 2.671203342066697,
+      "vol_over_target": 0.521893422329305,
+      "worst_month_name": "2020-03"
+     }
+    }
+   },
+   "flat root": {
+    "spans": {
+     "seen": {
+      "ann_return": 0.12922192635840649,
+      "ann_vol": 0.05334474839177914,
+      "sharpe": 2.4223926488388994,
+      "worst_month": -0.07875466393409354,
+      "hit_rate": 0.8044692737430168,
+      "max_drawdown": -0.10510587729625565,
+      "months": 179,
+      "first": "2010-01",
+      "last": "2024-11",
+      "mean_leverage": 2.832868764919883,
+      "min_leverage": 2.671203342066697,
+      "max_leverage": 2.992275709542819,
+      "vol_over_target": 0.5334474839177914,
+      "worst_month_name": "2020-03"
+     },
+     "holdout": {
+      "ann_return": 0.11283338311211309,
+      "ann_vol": 0.08802436691475947,
+      "sharpe": 1.2818425973046537,
+      "worst_month": -0.06660793866689174,
+      "hit_rate": 0.8461538461538461,
+      "max_drawdown": -0.06660793866689174,
+      "months": 13,
+      "first": "2024-12",
+      "last": "2025-12",
+      "mean_leverage": 2.9981791552528603,
+      "min_leverage": 2.991060420524666,
+      "max_leverage": 3.0052447756696887,
+      "vol_over_target": 0.8802436691475947,
+      "worst_month_name": "2025-04"
+     },
+     "all": {
+      "ann_return": 0.1281122854094387,
+      "ann_vol": 0.05603750631590518,
+      "sharpe": 2.2861881948711282,
+      "worst_month": -0.07875466393409354,
+      "hit_rate": 0.8072916666666666,
+      "max_drawdown": -0.10510587729625565,
+      "months": 192,
+      "first": "2010-01",
+      "last": "2025-12",
+      "mean_leverage": 2.8440616559320113,
+      "min_leverage": 2.671203342066697,
+      "max_leverage": 3.0052447756696887,
+      "vol_over_target": 0.5603750631590517,
+      "worst_month_name": "2020-03"
+     }
+    }
+   },
+   "whole tape": {
+    "spans": {
+     "seen": {
+      "ann_return": 0.17521297167879507,
+      "ann_vol": 0.07160791496601654,
+      "sharpe": 2.4468380591998398,
+      "worst_month": -0.10303743500694001,
+      "hit_rate": 0.8044692737430168,
+      "max_drawdown": -0.13658680275572455,
+      "months": 179,
+      "first": "2010-01",
+      "last": "2024-11",
+      "mean_leverage": 3.8204827013466454,
+      "min_leverage": 3.8204827013466454,
+      "max_leverage": 3.8204827013466454,
+      "vol_over_target": 0.7160791496601654,
+      "worst_month_name": "2020-03"
+     },
+     "holdout": {
+      "ann_return": 0.14393151585477035,
+      "ann_vol": 0.11197964190234198,
+      "sharpe": 1.2853364541055932,
+      "worst_month": -0.08467678889567694,
+      "hit_rate": 0.8461538461538461,
+      "max_drawdown": -0.08467678889567698,
+      "months": 13,
+      "first": "2024-12",
+      "last": "2025-12",
+      "mean_leverage": 3.8204827013466462,
+      "min_leverage": 3.8204827013466454,
+      "max_leverage": 3.8204827013466454,
+      "vol_over_target": 1.1197964190234198,
+      "worst_month_name": "2025-04"
+     },
+     "all": {
+      "ann_return": 0.1730949564407101,
+      "ann_vol": 0.07464369187308106,
+      "sharpe": 2.318949560198988,
+      "worst_month": -0.10303743500694001,
+      "hit_rate": 0.8072916666666666,
+      "max_drawdown": -0.13658680275572455,
+      "months": 192,
+      "first": "2010-01",
+      "last": "2025-12",
+      "mean_leverage": 3.8204827013466462,
+      "min_leverage": 3.8204827013466454,
+      "max_leverage": 3.8204827013466454,
+      "vol_over_target": 0.7464369187308106,
+      "worst_month_name": "2020-03"
+     }
+    }
+   }
+  }
+ },
+ "loss_run_verdicts": {
+  "windows": [
+   6,
+   12
+  ],
+  "estimators": [
+   "std",
+   "rms",
+   "ewma",
+   "ewma_age",
+   "month_steep",
+   "month_flat"
+  ],
+  "run": [
+   "2008-09",
+   "2008-10",
+   "2008-11"
+  ],
+  "after": "2008-12",
+  "raw_2008_sharpe": 0.34849889100807174,
+  "after_bigger_than_run": false,
+  "after_is_biggest_month_on_tape": true,
+  "section_25_flat_row_reproduced": true,
+  "table": {
+   "6": {
+    "std": {
+     "leverage_into_first": 4.082188367339504,
+     "leverage_into_after": 2.767485013657136,
+     "left_on_into_after": 0.6779415266083855,
+     "cuts_after_each_loss": [
+      0.3792555767015563,
+      -0.05134271635798471,
+      -0.038807556492510775
+     ],
+     "saved_over_run": 0.03968036558431057,
+     "given_back_after": 0.04795105649499829,
+     "net_of_cutting": -0.008270690910687724,
+     "sharpe": 0.3634748990247477,
+     "max_drawdown": -0.1440406428588068,
+     "mean_leverage": 4.1167760067813814,
+     "leverage_range": 2.452888366068112,
+     "run_scaled_sum": -0.15080441220402518,
+     "scaled_after": 0.10093823056527751
+    },
+    "rms": {
+     "leverage_into_first": 3.9195973688791605,
+     "leverage_into_after": 2.5055951940272014,
+     "left_on_into_after": 0.6392481059205568,
+     "cuts_after_each_loss": [
+      0.2988447530851207,
+      -0.024909090795930844,
+      0.11045091703400689
+     ],
+     "saved_over_run": 0.03047316064994482,
+     "given_back_after": 0.05157277341726315,
+     "net_of_cutting": -0.02109961276731833,
+     "sharpe": 0.3119714816791227,
+     "max_drawdown": -0.14534503579479874,
+     "mean_leverage": 3.575778420590661,
+     "leverage_range": 1.6640308611366121,
+     "run_scaled_sum": -0.15242472809135582,
+     "scaled_after": 0.09138634686363001
+    },
+    "ewma": {
+     "leverage_into_first": 4.362225647847045,
+     "leverage_into_after": 2.5534212828180842,
+     "left_on_into_after": 0.5853482806599684,
+     "cuts_after_each_loss": [
+      0.3435280958657897,
+      0.030222953241113015,
+      0.08055384177150726
+     ],
+     "saved_over_run": 0.0416066083246831,
+     "given_back_after": 0.06597235798704605,
+     "net_of_cutting": -0.024365749662362948,
+     "sharpe": 0.27739735260858683,
+     "max_drawdown": -0.1541210370486471,
+     "mean_leverage": 3.7676554338948596,
+     "leverage_range": 1.755018973958128,
+     "run_scaled_sum": -0.16194538595388386,
+     "scaled_after": 0.09313070347390492
+    },
+    "ewma_age": {
+     "leverage_into_first": 4.65741583466746,
+     "leverage_into_after": 2.2519453896927293,
+     "left_on_into_after": 0.48351821474268647,
+     "cuts_after_each_loss": [
+      0.4744321120486451,
+      0.0011595788998769452,
+      0.0789400298908487
+     ],
+     "saved_over_run": 0.059471071994750324,
+     "given_back_after": 0.08773450594840368,
+     "net_of_cutting": -0.028263433953653355,
+     "sharpe": 0.22563633969551447,
+     "max_drawdown": -0.15082961110772986,
+     "mean_leverage": 3.6077379628956616,
+     "leverage_range": 2.0681744131028634,
+     "run_scaled_sum": -0.1578552100143043,
+     "scaled_after": 0.0821350004944885
+    },
+    "month_steep": {
+     "leverage_into_first": 4.492352437519869,
+     "leverage_into_after": 3.372437986349678,
+     "left_on_into_after": 0.7507064579758415,
+     "cuts_after_each_loss": [
+      0.17167037326283463,
+      0.03411278595324929,
+      0.0617025418736844
+     ],
+     "saved_over_run": 0.022652608558474258,
+     "given_back_after": 0.0408465384736525,
+     "net_of_cutting": -0.018193929915178243,
+     "sharpe": 0.31954153590883255,
+     "max_drawdown": -0.1760813789550848,
+     "mean_leverage": 4.274659462776447,
+     "leverage_range": 1.4108310980856926,
+     "run_scaled_sum": -0.18697141630384842,
+     "scaled_after": 0.12300262561618235
+    },
+    "month_flat": {
+     "leverage_into_first": 4.9482400160352675,
+     "leverage_into_after": 4.846957529845168,
+     "left_on_into_after": 0.9795316140967529,
+     "cuts_after_each_loss": [
+      0.011326674383751234,
+      0.003311140726227846,
+      0.005955020151726664
+     ],
+     "saved_over_run": 0.0017512534778055533,
+     "given_back_after": 0.0036940669571218594,
+     "net_of_cutting": -0.001942813479316306,
+     "sharpe": 0.34586413280597544,
+     "max_drawdown": -0.2124632744409577,
+     "mean_leverage": 4.933501551399078,
+     "leverage_range": 1.0253821449161677,
+     "run_scaled_sum": -0.2291455878926305,
+     "scaled_after": 0.17678264354577347
+    }
+   },
+   "12": {
+    "std": {
+     "leverage_into_first": 4.9570985724440275,
+     "leverage_into_after": 2.6961203192467833,
+     "left_on_into_after": 0.543890802219311,
+     "cuts_after_each_loss": [
+      0.3517589467064153,
+      0.07286919338909914,
+      0.09503002406439787
+     ],
+     "saved_over_run": 0.0504222481898397,
+     "given_back_after": 0.08246445530800475,
+     "net_of_cutting": -0.03204220711816505,
+     "sharpe": 0.23461382219694973,
+     "max_drawdown": -0.17122543820372438,
+     "mean_leverage": 4.500944789543084,
+     "leverage_range": 2.4547329547858414,
+     "run_scaled_sum": -0.18088795483792425,
+     "scaled_after": 0.09833535252147062
+    },
+    "rms": {
+     "leverage_into_first": 3.9890963579741716,
+     "leverage_into_after": 2.8115668397668183,
+     "left_on_into_after": 0.7048129670135741,
+     "cuts_after_each_loss": [
+      0.18651540672843347,
+      0.04371157486268651,
+      0.09398444441262932
+     ],
+     "saved_over_run": 0.02214613804882018,
+     "given_back_after": 0.042947927602024316,
+     "net_of_cutting": -0.020801789553204136,
+     "sharpe": 0.3323358637087231,
+     "max_drawdown": -0.1556275268375542,
+     "mean_leverage": 4.005427149970768,
+     "leverage_range": 1.8060007306981893,
+     "run_scaled_sum": -0.16399474153538102,
+     "scaled_after": 0.102546023021475
+    },
+    "ewma": {
+     "leverage_into_first": 4.3875064497387015,
+     "leverage_into_after": 3.0378256294292165,
+     "left_on_into_after": 0.6923808920235627,
+     "cuts_after_each_loss": [
+      0.2259116379618512,
+      0.03703684590993461,
+      0.07115153917169947
+     ],
+     "saved_over_run": 0.028551834421013278,
+     "given_back_after": 0.049226786471339413,
+     "net_of_cutting": -0.020674952050326136,
+     "sharpe": 0.3097634990130142,
+     "max_drawdown": -0.16661353330031448,
+     "mean_leverage": 4.077659900545856,
+     "leverage_range": 1.5353279767752182,
+     "run_scaled_sum": -0.17617982318940076,
+     "scaled_after": 0.1107983393901855
+    },
+    "ewma_age": {
+     "leverage_into_first": 4.439296743036963,
+     "leverage_into_after": 2.6159461225738423,
+     "left_on_into_after": 0.5892703898825763,
+     "cuts_after_each_loss": [
+      0.33595314589650926,
+      0.033760807720761954,
+      0.08160133010521464
+     ],
+     "saved_over_run": 0.04160959252736132,
+     "given_back_after": 0.06650290224568846,
+     "net_of_cutting": -0.024893309718327136,
+     "sharpe": 0.2936409857373963,
+     "max_drawdown": -0.1573473593061291,
+     "mean_leverage": 3.9423456016153495,
+     "leverage_range": 1.8557359752303035,
+     "run_scaled_sum": -0.16553872536983455,
+     "scaled_after": 0.09541116629851974
+    },
+    "month_steep": {
+     "leverage_into_first": 4.39529656767038,
+     "leverage_into_after": 3.3370859306665226,
+     "left_on_into_after": 0.759240219468345,
+     "cuts_after_each_loss": [
+      0.16538675797348823,
+      0.03251072763694296,
+      0.05974039865245606
+     ],
+     "saved_over_run": 0.021346116598398995,
+     "given_back_after": 0.038596020841093426,
+     "net_of_cutting": -0.01724990424269443,
+     "sharpe": 0.3173614321462153,
+     "max_drawdown": -0.1732138625830949,
+     "mean_leverage": 4.1700571622796945,
+     "leverage_range": 1.3758440290416294,
+     "run_scaled_sum": -0.18374904674708425,
+     "scaled_after": 0.12171323328708446
+    },
+    "month_flat": {
+     "leverage_into_first": 4.461040646922949,
+     "leverage_into_after": 4.389014611149735,
+     "left_on_into_after": 0.9838544318526005,
+     "cuts_after_each_loss": [
+      0.009035090810328161,
+      0.0025060649841964766,
+      0.004680972724020904
+     ],
+     "saved_over_run": 0.0012508131112934084,
+     "given_back_after": 0.002626999087511695,
+     "net_of_cutting": -0.0013761859762182866,
+     "sharpe": 0.34606888312947215,
+     "max_drawdown": -0.19327375282172532,
+     "mean_leverage": 4.447825278513505,
+     "leverage_range": 1.0185462105621008,
+     "run_scaled_sum": -0.2069121279064598,
+     "scaled_after": 0.16008013289624606
+    }
+   }
+  },
+  "k_into_each": {
+   "6": {
+    "std": [
+     7.813742476574278,
+     1.0803913845892952,
+     1.9301324901388917,
+     12.226231667578945
+    ],
+    "rms": [
+     7.2037051231345215,
+     1.2708101330250685,
+     2.15758914303619,
+     10.021757271695638
+    ],
+    "ewma": [
+     8.922555661506843,
+     1.3798056495539621,
+     2.0973895931714956,
+     10.407993515453288
+    ],
+    "ewma_age": [
+     10.17098568178906,
+     1.0081311927034398,
+     1.625648542854391,
+     8.095389967475551
+    ],
+    "month_steep": [
+     9.46282161482519,
+     2.3298255763870497,
+     3.513125231398309,
+     18.15557509016966
+    ],
+    "month_flat": [
+     11.480862780514581,
+     4.026952675017446,
+     6.465663850822631,
+     37.50252367083841
+    ]
+   },
+   "12": {
+    "std": [
+     11.522006665046659,
+     1.7373909326540815,
+     2.413775990359132,
+     11.603809866626277
+    ],
+    "rms": [
+     7.46142995028392,
+     1.7718097850657466,
+     2.618860000841298,
+     12.618824205025055
+    ],
+    "ewma": [
+     9.026274731357095,
+     1.9408232654251651,
+     2.9088593195218815,
+     14.73152641394728
+    ],
+    "ewma_age": [
+     9.24062539186074,
+     1.462160937140229,
+     2.206387884367117,
+     10.923948785332545
+    ],
+    "month_steep": [
+     9.058355900491632,
+     2.2642078269404875,
+     3.4255159354414224,
+     17.776933388635495
+    ],
+    "month_flat": [
+     9.331369200207304,
+     3.288200494813927,
+     5.288057956439231,
+     30.750778737695764
+    ]
+   }
+  },
+  "every_sizing_row_cuts_after_each_loss": false,
+  "left_on_under_sixty_percent": {
+   "std": [
+    false,
+    true
+   ],
+   "rms": [
+    false,
+    false
+   ],
+   "ewma": [
+    true,
+    false
+   ],
+   "ewma_age": [
+    true,
+    true
+   ],
+   "month_steep": [
+    false,
+    false
+   ]
+  },
+  "left_on_under_sixty_percent_everywhere": false,
+  "age_cuts_deepest_after_first": [
+   true,
+   false
+  ],
+  "age_saves_most": [
+   true,
+   false
+  ],
+  "age_gives_back_most": [
+   true,
+   false
+  ],
+  "saved_positive_everywhere": true,
+  "net_negative_everywhere": true,
+  "no_sized_row_above_raw_sharpe": false,
+  "best_sized_row": [
+   6,
+   "std",
+   0.3634748990247477
+  ],
+  "flat_root_range_under_1.03": [
+   true,
+   true
+  ],
+  "flat_root_sharpe_within_0.02_of_raw": [
+   true,
+   true
+  ],
+  "level_first": 2.671203342066697,
+  "level_full": 3.8204827013466454,
+  "level_first_over_full": 0.699179541141529,
+  "first_level_at_least_ten_percent_under": true,
+  "seed_in_ordinary_months": {
+   "2008-12": 28.982135915710007,
+   "2008-09": 8.512974564864539,
+   "2009-12": 6.07253100109794,
+   "2008-11": 4.9373633576587554
+  },
+  "holdout_sharpe": {
+   "unsized": 1.2853364541055925,
+   "first 36 months": 1.285336454105593,
+   "flat root": 1.2818425973046537,
+   "whole tape": 1.2853364541055932
+  },
+  "all_sharpe": {
+   "unsized": 2.318949560198988,
+   "first 36 months": 2.3189495601989876,
+   "flat root": 2.2861881948711282,
+   "whole tape": 2.318949560198988
+  },
+  "first_level_holdout_sharpe_is_raw": true,
+  "first_level_above_flat_root_on_holdout": true,
+  "flat_root_over_first_level": {
+   "min": 1.0,
+   "max": 1.1250527911306616,
+   "share_within_twenty_percent": 1.0
+  },
+  "flat_root_within_twenty_percent_of_first_level_always": true,
+  "vol_over_target": {
+   "unsized": {
+    "seen": 0.18743159062276646,
+    "holdout": 0.29310338681253906,
+    "all": 0.19537764651249595
+   },
+   "first 36 months": {
+    "seen": 0.5006678912804107,
+    "holdout": 0.782938746424722,
+    "all": 0.521893422329305
+   },
+   "flat root": {
+    "seen": 0.5334474839177914,
+    "holdout": 0.8802436691475947,
+    "all": 0.5603750631590517
+   },
+   "whole tape": {
+    "seen": 0.7160791496601654,
+    "holdout": 1.1197964190234198,
+    "all": 0.7464369187308106
+   }
+  },
+  "first_level_all_vol_under_nine_percent": true,
+  "holdout_vol_ratio_first_over_flat": 0.8894568332231232,
+  "holdout_vol_ratio_matches_levels": true,
+  "max_drawdown": {
+   "unsized": {
+    "seen": -0.036523169041360326,
+    "holdout": -0.022163897997975468,
+    "all": -0.036523169041360326
+   },
+   "first 36 months": {
+    "seen": -0.09633758549734339,
+    "holdout": -0.05920427840541753,
+    "all": -0.09633758549734339
+   },
+   "flat root": {
+    "seen": -0.10510587729625565,
+    "holdout": -0.06660793866689174,
+    "all": -0.10510587729625565
+   },
+   "whole tape": {
+    "seen": -0.13658680275572455,
+    "holdout": -0.08467678889567698,
+    "all": -0.13658680275572455
+   }
+  },
+  "ann_return": {
+   "unsized": {
+    "seen": 0.04586147494321489,
+    "holdout": 0.03767364678919689,
+    "all": 0.045307090745286584
+   },
+   "first 36 months": {
+    "seen": 0.12250532514042373,
+    "holdout": 0.10063397121114304,
+    "all": 0.12102445221812866
+   },
+   "flat root": {
+    "seen": 0.12922192635840649,
+    "holdout": 0.11283338311211309,
+    "all": 0.1281122854094387
+   },
+   "whole tape": {
+    "seen": 0.17521297167879507,
+    "holdout": 0.14393151585477035,
+    "all": 0.1730949564407101
+   }
+  }
  }
 }

@@ -199,21 +199,29 @@ def test_holdout_main_writes_the_sweep_beside_the_study(monkeypatch, tmp_path, c
     volcarry, shipped, first_new = _patch(monkeypatch)
     # the sleeve's worst new month has to have months after it to be cut in
     volcarry.iloc[-9] = -0.06
+    # and section 26's run of losses has to be on the tape, with a gain after it
+    volcarry.iloc[40:43] = [-0.020, -0.012, -0.015]
+    volcarry.iloc[43] = 0.036
     monkeypatch.setattr("holdout.HOLDOUT_FROM", f"{first_new:%Y-%m-01}")
     monkeypatch.setattr("holdout.LOOKBACKS", (12,))
     monkeypatch.setattr("holdout.WINDOWS", (12, 24))
     monkeypatch.setattr("holdout.SLEEVE_WINDOWS", (12, 24))
+    monkeypatch.setattr("holdout.LOSS_RUN", tuple(f"{d:%Y-%m}" for d in volcarry.index[40:43]))
+    monkeypatch.setattr("holdout.LOSS_RUN_SPAN", ("run year", f"{volcarry.index[31]:%Y-%m-01}",
+                                                  f"{volcarry.index[42]:%Y-%m-%d}"))
     monkeypatch.setattr("holdout.OUT", str(tmp_path / "holdout.json"))
     monkeypatch.chdir(tmp_path)
     holdout.main()
     out = capsys.readouterr().out
     assert "THE WINDOW THE CUT WAS MADE ON" in out
     assert "THE SLEEVE'S OWN WINDOW" in out
+    assert "THREE LOSSES IN A ROW" in out
     written = json.load(open(tmp_path / "holdout.json"))
     assert set(written["window_sweep"]["windows"]) == {"12", "24"}
     assert written["window_verdicts"]["windows"] == [12, 24]
     assert set(written["sleeve_window_sweep"]["windows"]) == {"12", "24"}
     assert written["sleeve_window_verdicts"]["windows"] == [12, 24]
+    assert written["loss_run_verdicts"]["section_25_flat_row_reproduced"] is True
 
 
 # ---------- the sleeve's own window ----------
@@ -853,3 +861,192 @@ def test_the_month_sweep_runs_scores_the_five_and_writes_beside_section_24(monke
     assert set(written) == set(before) | {"month_sweep", "stress_sweep", "month_verdicts"}
     assert written["month_verdicts"]["sections_23_24_rows_reproduced"] == {est: True for est in STRESS_ORDER}
     assert list(written["stress_sweep"]["spans"]) == ["2020", "2022", "2025 holdout"]
+
+
+from holdout import (LOSS_RUN_ORDER, honest_level_study, loss_run_estimators, loss_run_sweep,
+                     loss_run_verdicts, print_loss_run)
+from multi_strategy import level_from_first_months, max_drawdown, performance
+
+
+def _run_tape(n=90, seed=5, at=40):
+    """A quiet tape with three losses in a row at `at` and a gain the month
+    after - the shape of September to December 2008."""
+    idx = pd.date_range("2007-01-31", periods=n, freq="ME")
+    x = pd.Series(np.random.default_rng(seed).normal(0.004, 0.006, n), index=idx, name="ret")
+    x.iloc[at:at + 3] = [-0.020, -0.012, -0.015]
+    x.iloc[at + 3] = 0.036
+    return x
+
+
+def test_the_level_from_the_first_months_is_the_flat_roots_seed_and_never_moves():
+    x = _run_tape()
+    level = level_from_first_months(x, 36, 0.10)
+    assert level == pytest.approx(0.10 / (np.sqrt((x.iloc[:36] ** 2).mean()) * np.sqrt(12)))
+    # the rms, not the sample std: the months' mean is in it
+    assert level != pytest.approx(0.10 / (x.iloc[:36].std(ddof=1) * np.sqrt(12)))
+    # no lookahead: the tape after month 36 cannot move it
+    for cut in (36, 50, 90):
+        assert level_from_first_months(x.iloc[:cut], 36, 0.10) == level
+    assert level_from_first_months(x, 36, 0.10, cap=1.0) == 1.0
+    with pytest.raises(ValueError):
+        level_from_first_months(x.iloc[:20], 36)
+    # it is the number the flat root starts from
+    weight = ewma_month_weight(ewma_lambda(36, "age"), 60)
+    flat = vol_targeted(x, ewma_month_vol(x, 36, lag=60, weight=weight, branch="flat"), 0.10)
+    assert flat["leverage"].iloc[0] == pytest.approx(level, rel=1e-12)
+    assert flat.index[0] == x.index[36]
+    # and a 315-month half-life keeps most of it: the seed's share of the
+    # estimate after 54 months is lam^54
+    lam = ewma_lambda(36, "month", lag=60, weight=weight, branch="flat")
+    assert lam ** 54 > 0.85
+    assert abs(flat["leverage"].iloc[-1] / level - 1) < 0.2
+
+
+def test_max_drawdown_is_the_number_that_sees_leverage():
+    path = pd.Series([0.10, -0.50, 0.20, 0.10])
+    assert max_drawdown(path) == pytest.approx(-0.5)
+    assert max_drawdown(pd.Series([0.01, 0.02, 0.03])) == 0.0
+    x = _run_tape()
+    # Sharpe does not move with a constant, the drawdown does
+    one, two = performance(x), performance(2 * x)
+    assert one["sharpe"] == pytest.approx(two["sharpe"], rel=1e-12)
+    assert max_drawdown(2 * x) < max_drawdown(x) < 0
+
+
+def test_a_constant_level_has_the_raw_sharpe_on_every_span_and_the_flat_root_the_tilt(monkeypatch):
+    volcarry, shipped, first_new = _patch(monkeypatch, n=96)
+    since = f"{first_new:%Y-%m-01}"
+    level = honest_level_study(volcarry, 36, 60, 36, 10.0, 0.10, since)
+    assert list(level["rows"]) == ["unsized", "first 36 months", "flat root", "whole tape"]
+    assert level["level_first"] == pytest.approx(level_from_first_months(volcarry, 36, 0.10, 10.0))
+    assert level["level_full"] == pytest.approx(level_from_first_months(volcarry, len(volcarry), 0.10, 10.0))
+    assert level["flat_root_first_leverage"] == pytest.approx(level["level_first"], rel=1e-12)
+    assert level["since"] == f"{volcarry.index[36]:%Y-%m}"
+    for span in ("seen", "holdout", "all"):
+        rows = {name: r["spans"][span] for name, r in level["rows"].items()}
+        for name in ("first 36 months", "whole tape"):
+            assert rows[name]["sharpe"] == pytest.approx(rows["unsized"]["sharpe"], rel=1e-12)
+            assert rows[name]["min_leverage"] == rows[name]["max_leverage"]
+            assert rows[name]["ann_vol"] == pytest.approx(rows["unsized"]["ann_vol"] * rows[name]["mean_leverage"], rel=1e-9)
+            assert rows[name]["vol_over_target"] == pytest.approx(rows[name]["ann_vol"] / 0.10)
+        assert rows["flat root"]["min_leverage"] < rows["flat root"]["max_leverage"]
+        assert rows["flat root"]["sharpe"] != rows["unsized"]["sharpe"]
+    assert level["rows"]["unsized"]["spans"]["holdout"]["months"] == 13
+    assert level["rows"]["unsized"]["spans"]["seen"]["last"] < since[:7] <= level["rows"]["unsized"]["spans"]["holdout"]["first"]
+    assert len(level["seed_in_ordinary_months"]) == 4
+    # the flat root's holdout row is section 25's, on the sleeve the sweep ran
+    weight = ewma_month_weight(ewma_lambda(36, "age"), 60)
+    sweep = sleeve_window_sweep(volcarry, windows=(36,), lookback=12, holdout_from=since, cap=10.0,
+                                estimator="ewma_month", estimator_kwargs={"lag": 60, "weight": weight, "branch": "flat"})
+    mine = level["rows"]["flat root"]["spans"]["holdout"]
+    assert mine["sharpe"] == pytest.approx(sweep["windows"]["36"]["sleeve"]["sharpe"], rel=1e-12)
+    assert mine["mean_leverage"] == pytest.approx(sweep["windows"]["36"]["sleeve"]["mean_leverage_holdout"], rel=1e-12)
+
+
+def test_the_loss_run_reads_each_month_and_the_saved_and_given_back_add_up(monkeypatch):
+    x = _run_tape()
+    _patch(monkeypatch)
+    run = tuple(f"{d:%Y-%m}" for d in x.index[40:43])
+    span = ("run year", f"{x.index[31]:%Y-%m-01}", f"{x.index[42]:%Y-%m-%d}")
+    out = loss_run_sweep(x, span, run, (6, 12), cap=10.0, target=0.10)
+    assert out["run"] == list(run) and out["after"] == f"{x.index[43]:%Y-%m}"
+    assert out["raw"]["months"] == 12 and out["raw"]["after_is_biggest_month_on_tape"]
+    assert out["raw"]["run_sum"] == pytest.approx(-0.047)
+    for w in ("6", "12"):
+        assert list(out["windows"][w]) == list(LOSS_RUN_ORDER)
+        for est, r in out["windows"][w].items():
+            path = r["path"]
+            assert [p["month"] for p in path] == list(run) + [out["after"]]
+            assert [p["raw"] for p in path] == pytest.approx([-0.020, -0.012, -0.015, 0.036])
+            for p in path:
+                assert p["scaled"] == pytest.approx(p["raw"] * p["leverage_into"])
+                assert p["in_ordinary_months"] == pytest.approx(p["raw"] ** 2 / (p["vol_into"] ** 2 / 12))
+            assert r["leverage_into_first"] == path[0]["leverage_into"]
+            assert r["left_on_into_after"] == pytest.approx(path[3]["leverage_into"] / path[0]["leverage_into"])
+            assert r["cuts_after_each_loss"] == [p["cut_after"] for p in path[:3]]
+            # the two numbers add up to the four-month difference against
+            # holding the first month's leverage, exactly
+            four_scaled = sum(p["scaled"] for p in path)
+            four_raw = sum(p["raw"] for p in path)
+            assert r["net_of_cutting"] == pytest.approx(four_scaled - r["leverage_into_first"] * four_raw, abs=1e-12)
+            assert r["saved_over_run"] == pytest.approx(r["run_scaled_sum"] - r["leverage_into_first"] * r["run_raw_sum"])
+            assert r["given_back_after"] == pytest.approx((r["leverage_into_first"] - r["leverage_into_after"]) * 0.036)
+            if est != "month_flat":
+                # a loss of three ordinary months or more raises every estimate
+                assert path[0]["cut_after"] > 0 and r["saved_over_run"] > 0 and r["given_back_after"] > 0
+            assert r["leverage_range"] >= 1 and "sharpe" in r and r["max_drawdown"] < 0
+    # the flat root barely moves and the steep root is the mean-age decay
+    assert out["windows"]["6"]["month_flat"]["leverage_range"] < 1.05
+    assert out["windows"]["6"]["month_steep"]["estimator_kwargs"]["weight"] == pytest.approx(
+        ewma_month_weight(ewma_lambda(36, "age"), 60))
+    with pytest.raises(ValueError):
+        loss_run_sweep(x, span, (run[0], run[2]), (6,))                   # not consecutive
+    with pytest.raises(ValueError):
+        loss_run_sweep(x, span, tuple(f"{d:%Y-%m}" for d in x.index[37:40]), (6,))   # not losses
+    with pytest.raises(ValueError):
+        loss_run_sweep(x, span, run, (48,))                                 # the frame starts after the run
+
+
+def test_the_loss_run_estimators_are_section_25s_four_and_the_two_roots():
+    rows = loss_run_estimators()
+    assert list(rows) == ["std", "rms", "ewma", "ewma_age", "month_steep", "month_flat"]
+    assert rows["std"] == ("std", {}) and rows["ewma_age"] == ("ewma_age", {})
+    steep, flat = rows["month_steep"][1], rows["month_flat"][1]
+    assert steep["weight"] == flat["weight"] == pytest.approx(ewma_month_weight(ewma_lambda(36, "age"), 60))
+    assert ewma_lambda(36, "month", **steep) == pytest.approx(ewma_lambda(36, "age"), abs=1e-12)
+    assert ewma_lambda(36, "month", **flat) > 60 / 61
+    # seeded on 36 the steep root is section 24's mean-age row; seeded on 6 it is not
+    x = _run_tape()
+    pd.testing.assert_series_equal(ewma_month_vol(x, 36, **steep), ewma_age_vol(x, 36), rtol=1e-12)
+    assert not np.allclose(ewma_month_vol(x, 6, **steep).dropna().iloc[:10], ewma_age_vol(x, 6).dropna().iloc[:10])
+    assert list(loss_run_estimators(("rms", "month_flat"))) == ["rms", "month_flat"]
+
+
+def test_the_loss_run_verdicts_score_the_seven_and_the_section_writes_beside_the_file(monkeypatch, tmp_path, capsys):
+    volcarry, shipped, first_new = _patch(monkeypatch, n=96)
+    volcarry.iloc[40:43] = [-0.020, -0.012, -0.015]
+    volcarry.iloc[43] = 0.036
+    since = f"{first_new:%Y-%m-01}"
+    run = tuple(f"{d:%Y-%m}" for d in volcarry.index[40:43])
+    span = ("run year", f"{volcarry.index[31]:%Y-%m-01}", f"{volcarry.index[42]:%Y-%m-%d}")
+    sweep = loss_run_sweep(volcarry, span, run, (6, 12), cap=10.0, target=0.10)
+    level = honest_level_study(volcarry, 36, 60, 36, 10.0, 0.10, since)
+    v = loss_run_verdicts(sweep, level)
+    assert v["section_25_flat_row_reproduced"] is None
+    assert v["windows"] == [6, 12] and v["estimators"] == list(LOSS_RUN_ORDER)
+    for key in ("every_sizing_row_cuts_after_each_loss", "left_on_under_sixty_percent_everywhere",
+                "saved_positive_everywhere", "net_negative_everywhere", "no_sized_row_above_raw_sharpe",
+                "first_level_at_least_ten_percent_under", "first_level_holdout_sharpe_is_raw",
+                "flat_root_within_twenty_percent_of_first_level_always", "first_level_all_vol_under_nine_percent",
+                "holdout_vol_ratio_matches_levels"):
+        assert isinstance(v[key], (bool, np.bool_)), key
+    assert len(v["age_cuts_deepest_after_first"]) == 2 and len(v["flat_root_range_under_1.03"]) == 2
+    assert v["first_level_holdout_sharpe_is_raw"] and v["holdout_vol_ratio_matches_levels"]
+    assert v["best_sized_row"][2] == max(v["table"][w][e]["sharpe"] for w in (6, 12) for e in LOSS_RUN_ORDER)
+    # with section 25's flat row in the file, the holdout row is checked against it
+    mine = level["rows"]["flat root"]["spans"]["holdout"]
+    saved = {"month_verdicts": {"flat_rows": [{"label": "mean-age at 36, flat", "sleeve_sharpe": mine["sharpe"],
+                                               "mean_leverage_holdout": mine["mean_leverage"]}]}}
+    assert loss_run_verdicts(sweep, level, saved)["section_25_flat_row_reproduced"] is True
+    saved["month_verdicts"]["flat_rows"][0]["sleeve_sharpe"] += 1e-3
+    assert loss_run_verdicts(sweep, level, saved)["section_25_flat_row_reproduced"] is False
+    print_loss_run(sweep, level, v)
+    out = capsys.readouterr().out
+    assert "THREE LOSSES IN A ROW" in out and "THE LEVEL SET ON THE FIRST 36 MONTHS" in out and "the predictions:" in out
+    # --stress-2008 writes beside what is in the file and touches nothing else
+    monkeypatch.setattr("holdout.HOLDOUT_FROM", since)
+    monkeypatch.setattr("holdout.LOSS_RUN_SPAN", span)
+    monkeypatch.setattr("holdout.LOSS_RUN", run)
+    monkeypatch.setattr("holdout.OUT", str(tmp_path / "holdout.json"))
+    before = {"holdout_from": since, "month_verdicts": saved["month_verdicts"], "something_else": [1, 2, 3]}
+    (tmp_path / "holdout.json").write_text(json.dumps(before, indent=1))
+    holdout.main_loss_run_only()
+    text = (tmp_path / "holdout.json").read_text()
+    written = json.loads(text)
+    assert set(written) == set(before) | {"loss_run_sweep", "honest_level", "loss_run_verdicts"}
+    for key in before:
+        assert json.dumps(written[key], indent=1) == json.dumps(before[key], indent=1)
+    # the old keys come first, byte for byte, and the new ones are appended
+    assert text.startswith(json.dumps(before, indent=1)[:-2])
+    assert written["loss_run_verdicts"]["section_25_flat_row_reproduced"] is False
+    assert written["loss_run_sweep"]["run"] == list(run)

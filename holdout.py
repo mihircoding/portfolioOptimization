@@ -1,9 +1,10 @@
 """Thirteen months nothing in multi_strategy.py has seen.
 
-Usage:  python holdout.py              (everything, sections 19-25)
+Usage:  python holdout.py              (everything, sections 19-26)
         python holdout.py --estimator  (section 23 only, written beside the rest)
         python holdout.py --age        (section 24 only, written beside the rest)
         python holdout.py --month      (section 25 only, written beside the rest)
+        python holdout.py --stress-2008  (section 26 only, written beside the rest)
 Verify with:  pytest tests/test_holdout.py
 
 Every section of multi_strategy.py ends in November 2024, because that is
@@ -51,9 +52,9 @@ from multi_strategy import (BETA_WINDOW_MONTHS, LEVERAGE_CAP, LOOKBACK_MONTHS, M
                             VOL_TARGET, VOL_WINDOW_MONTHS, allocators, beta_hedged,
                             estimate, market_monthly, paired_sharpe_bootstrap,
                             ewma_age_vol, ewma_lambda, ewma_month_vol, ewma_month_weight,
-                            ewma_vol, ewma_weight_ceiling, performance, statarb_monthly,
-                            statarb_trailing_vol, trailing_rms_vol, trailing_vol,
-                            vol_targeted, volcarry_monthly, xsmom_monthly)
+                            ewma_vol, ewma_weight_ceiling, level_from_first_months, max_drawdown,
+                            performance, statarb_monthly, statarb_trailing_vol, trailing_rms_vol,
+                            trailing_vol, vol_targeted, volcarry_monthly, xsmom_monthly)
 
 START = "2007-01-01"
 HOLDOUT_END = "2026-01-31"        # one month past 2025 so December's option has its 21 days
@@ -1606,6 +1607,359 @@ def print_month(month: dict, stress: dict, v: dict) -> None:
               f"{v['std_sharpe_within_tenth_of_raw_in_2022_at_12']}")
 
 
+# ---------- section 26: three losses in a row, and a level set on the first 36 months ----------
+
+# September, October and November 2008: -1.98%, -1.18%, -1.51%, the only
+# stretch on the tape where the month after a loss was another loss. The
+# tape starts in January 2007, so a 24-month window's first estimate is for
+# January 2009 and only the 6- and 12-month frames were there to see it.
+LOSS_RUN_SPAN = ("2008", "2008-01-01", "2008-12-31")
+LOSS_RUN = ("2008-09", "2008-10", "2008-11")
+LOSS_RUN_WINDOWS = (6, 12)
+LOSS_RUN_ORDER = STRESS_ORDER + ("month_steep", "month_flat")
+# the months the level may see: the flat root's own seed, and the shipped
+# window, so the level is what the flat root's recursion started from
+LEVEL_SEED_MONTHS = VOL_WINDOW_MONTHS
+
+
+def loss_run_estimators(order=LOSS_RUN_ORDER, lag: int = MONTH_LAG, window: int = MONTH_WINDOW) -> dict:
+    """The rows of section 26's run: section 25's four estimators, and the
+    two decays that put the mean-age EWMA's weight on the month `lag`
+    back - the steep root, which is the mean-age EWMA at `window`, and the
+    flat root, which is the 315-month half-life. The month-matched decay
+    does not depend on the frame's window, which only seeds it, so in 2008
+    the steep root is a 12.5-month half-life seeded on six or twelve
+    months and not section 24's 6- or 12-month mean-age row."""
+    weight = ewma_month_weight(ewma_lambda(window, "age"), lag)
+    rows = {"std": ("std", {}), "rms": ("rms", {}), "ewma": ("ewma", {}), "ewma_age": ("ewma_age", {}),
+            "month_steep": ("ewma_month", {"lag": lag, "weight": float(weight), "branch": "steep"}),
+            "month_flat": ("ewma_month", {"lag": lag, "weight": float(weight), "branch": "flat"})}
+    return {name: rows[name] for name in order}
+
+
+def loss_run_sweep(volcarry: pd.Series, span=LOSS_RUN_SPAN, run=LOSS_RUN, windows=LOSS_RUN_WINDOWS,
+                   estimators: dict | None = None, cap: float = KEPT_MEAN[0][2],
+                   target: float = KEPT_MEAN[0][1]) -> dict:
+    """Section 25 ran the four estimators through 2020 and 2022 and found
+    that in both V years no sized sleeve at any window beat the unsized
+    one, because the month after the loss was the recovery and the cut is
+    a reaction to a month that is over. It closed by naming the stretch
+    the cut is built for and had not run: September to November 2008,
+    three losses in a row, which only the 6- and 12-month frames reach.
+    This runs them, with the four estimators and the two roots of section
+    25's month-matched decay, and reads the run month by month: the
+    leverage into each loss, the cut after it, what the cuts saved over
+    the run against holding September's leverage, and what they gave back
+    in December 2008 - +3.65%, the biggest month on the tape - which is
+    the month after the run. The sleeve alone, as in section 25: nothing
+    else existed in 2008.
+
+    Written before it ran:
+
+    1. The cuts compound. Every estimator but the flat root cuts after
+       each of the three losses at both windows, and the leverage it takes
+       into December is under 60% of what it took into September.
+    2. The mean-age EWMA cuts deepest after September at both windows,
+       saves the most over the three losses against holding September's
+       leverage, and gives back the most in December - and the net of the
+       two is negative for every estimator at both windows, because
+       December alone is bigger than the three losses together (+3.65%
+       against -4.6%) and the sleeve that cut deepest had the least on
+       when it came.
+    3. So no estimator beats the unsized sleeve's 2008 Sharpe at either
+       window: three years, three V's, no exception. The case the cut is
+       built for ends in the same month the other two do, one month
+       later.
+    4. The flat root is a constant through 2008 at either seed: its
+       leverage moves by under 3% across the year (max over min under
+       1.03) and its 2008 Sharpe is within 0.02 of the raw.
+    """
+    estimators = loss_run_estimators() if estimators is None else estimators
+    label, start, end = span
+    full = volcarry.copy()
+    full.index = full.index.to_period("M").to_timestamp("M")
+    run_idx = [pd.Period(m, "M").to_timestamp("M") for m in run]
+    for a, b in zip(run_idx, run_idx[1:]):
+        if (b.to_period("M") - a.to_period("M")).n != 1:
+            raise ValueError(f"the run is consecutive months, and {a:%Y-%m} to {b:%Y-%m} is not")
+    if not all(full.loc[m] < 0 for m in run_idx):
+        raise ValueError("every month of the run is a loss on the raw tape")
+    after = full.index[full.index > run_idx[-1]][0]
+    months = run_idx + [after]
+    raw_span = full.loc[start:end]
+    out = {"span": label, "from": start, "to": end, "run": list(run), "after": f"{after:%Y-%m}",
+           "cap": cap, "target": target, "windows": {},
+           "raw": {**performance(raw_span), "max_drawdown": max_drawdown(raw_span),
+                   "months": int(len(raw_span)),
+                   "run_sum": float(full.loc[run_idx].sum()),
+                   "run_compounded": float((1 + full.loc[run_idx]).prod() - 1),
+                   "after_return": float(full.loc[after]),
+                   "after_bigger_than_run": bool(full.loc[after] > -full.loc[run_idx].sum()),
+                   "after_is_biggest_month_on_tape": bool(full.loc[after] >= full.max()),
+                   "run_and_after": performance(full.loc[months])}}
+    for window in windows:
+        out["windows"][str(window)] = {}
+        for name, (est, kwargs) in estimators.items():
+            own = frames(volcarry, target=target, volcarry_window=window, estimator=est,
+                         estimator_kwargs=kwargs or None)["volcarry"]
+            if own.index[0] > run_idx[0]:
+                raise ValueError(f"the {window}-month frame starts {own.index[0]:%Y-%m}, after the run")
+            leverage = own["leverage"].clip(upper=cap)
+            scaled = own["raw"] * leverage
+            lev = leverage.loc[months]
+            path = []
+            for m in months:
+                nxt = own.index[own.index > m][0]
+                var_in = own.loc[m, "vol"] ** 2 / MONTHS_PER_YEAR
+                path.append({"month": f"{m:%Y-%m}", "raw": float(own.loc[m, "raw"]),
+                             "leverage_into": float(leverage.loc[m]), "scaled": float(scaled.loc[m]),
+                             "in_ordinary_months": float(own.loc[m, "raw"] ** 2 / var_in),
+                             "vol_into": float(own.loc[m, "vol"]),
+                             "cut_after": float(1 - leverage.loc[nxt] / leverage.loc[m])})
+            lev_first, lev_after = float(lev.iloc[0]), float(lev.iloc[-1])
+            raw_run, scaled_run = full.loc[run_idx], scaled.loc[run_idx]
+            # what the cuts did, in return points, against holding the
+            # leverage the sleeve took into the first loss: over the run
+            # (a cut saves, since every month is a loss) and in the month
+            # after (a cut costs, since that month is a gain). Simple sums,
+            # so the two add up to the four-month difference exactly.
+            saved = float(scaled_run.sum() - lev_first * raw_run.sum())
+            given_back = float((lev_first - lev_after) * full.loc[after])
+            span_scaled = scaled.loc[start:end]
+            lev_span = leverage.loc[start:end]
+            out["windows"][str(window)][name] = {
+                "estimator": est, "estimator_kwargs": dict(kwargs),
+                "path": path,
+                "leverage_into_first": lev_first, "leverage_into_after": lev_after,
+                "left_on_into_after": lev_after / lev_first,
+                "cuts_after_each_loss": [p["cut_after"] for p in path[:-1]],
+                "run_scaled_sum": float(scaled_run.sum()), "run_raw_sum": float(raw_run.sum()),
+                "run_scaled_compounded": float((1 + scaled_run).prod() - 1),
+                "saved_over_run": saved, "given_back_after": given_back,
+                "net_of_cutting": saved - given_back,
+                "scaled_after": float(scaled.loc[after]),
+                "mean_leverage": float(lev_span.mean()),
+                "leverage_range": float(lev_span.max() / lev_span.min()),
+                "cap_binds_share": float((own.loc[start:end, "leverage"] > cap).mean()),
+                "run_and_after": performance(scaled.loc[months]),
+                "max_drawdown": max_drawdown(span_scaled),
+                **performance(span_scaled)}
+    return out
+
+
+def honest_level_study(volcarry: pd.Series, seed: int = LEVEL_SEED_MONTHS, lag: int = MONTH_LAG,
+                       window: int = MONTH_WINDOW, cap: float = KEPT_MEAN[0][2],
+                       target: float = KEPT_MEAN[0][1], holdout_from: str = HOLDOUT_FROM) -> dict:
+    """Section 25's flat root ran the holdout at 3.0x and was the best
+    sleeve in the file, a hundredth under the sleeve unsized, and the
+    section said so: 3x is a level read off the whole tape, a choice and
+    not an estimate. This scores a level the way sections 21 to 25 set
+    one - the 10% target over the sleeve's root mean square, capped at
+    10x - on the only months a desk had at the start: the first 36, which
+    are the months the flat root's own recursion seeds on. So the honest
+    level is the flat root's first estimate held forever, and the flat
+    root is that level with a 315-month tilt toward every month since.
+    Three levels run forward from January 2010 through the holdout beside
+    the sleeve unsized: the first-36 level, the flat root's path, and the
+    whole tape's rms, which is what 3x was.
+
+    Written before it ran:
+
+    5. The first 36 months are the noisier ones - they hold September to
+       December 2008, and December alone is 3.65% squared - so the level
+       they set is at least 10% under the whole tape's.
+    6. Sharpe does not see a constant: at the first-36 level the holdout
+       Sharpe is the raw +1.29 to the digit, above the flat root's +1.28
+       by exactly the tilt, and the comparison between levels is not a
+       Sharpe comparison. The flat root's leverage stays within 20% of
+       the first-36 level in every month from 2010 to 2025, because a
+       315-month half-life has forgotten nothing it seeded on.
+    7. What a level decides is the vol it delivers: at the first-36 level
+       the realized vol over 2010 to 2025 is under 9% against the 10%
+       target, and over the holdout under the flat root's by the same
+       ratio as the levels.
+    """
+    full = volcarry.copy()
+    full.index = full.index.to_period("M").to_timestamp("M")
+    weight = ewma_month_weight(ewma_lambda(window, "age"), lag)
+    flat = vol_targeted(full, ewma_month_vol(full, seed, lag=lag, weight=weight, branch="flat"), target)
+    flat_lev = flat["leverage"].clip(upper=cap)
+    level_first = level_from_first_months(full, seed, target, cap)
+    level_full = level_from_first_months(full, len(full), target, cap)
+    since = flat.index[0]
+    raw = full.loc[since:]
+    levels = {"unsized": pd.Series(1.0, index=raw.index),
+              f"first {seed} months": pd.Series(level_first, index=raw.index),
+              "flat root": flat_lev.loc[since:],
+              "whole tape": pd.Series(level_full, index=raw.index)}
+    spans = {"seen": (None, (pd.Timestamp(holdout_from) - pd.offsets.Day(1))),
+             "holdout": (holdout_from, None), "all": (None, None)}
+    out = {"seed_months": seed, "target": target, "cap": cap, "since": f"{since:%Y-%m}",
+           "holdout_from": holdout_from, "lam_flat": float(ewma_lambda(window, "month", lag=lag, weight=weight, branch="flat")),
+           "level_first": level_first, "level_full": level_full,
+           "level_first_over_full": level_first / level_full,
+           "seed_rms": target / level_first, "tape_rms": target / level_full,
+           "flat_root_first_leverage": float(flat_lev.iloc[0]), "flat_root_last_leverage": float(flat_lev.iloc[-1]),
+           "flat_root_over_first_level": {"min": float((flat_lev / level_first).min()),
+                                          "max": float((flat_lev / level_first).max()),
+                                          "share_within_twenty_percent": float(
+                                              ((flat_lev / level_first - 1).abs() < 0.2).mean())},
+           "seed_in_ordinary_months": {},
+           "rows": {}}
+    # the seed's biggest months against the rest of the tape's mean square:
+    # how much of the seed is 2008
+    rest = full.iloc[seed:]
+    for m in full.iloc[:seed].abs().nlargest(4).index:
+        out["seed_in_ordinary_months"][f"{m:%Y-%m}"] = float(full.loc[m] ** 2 / (rest ** 2).mean())
+    for name, lev in levels.items():
+        scaled = raw * lev
+        row = {"spans": {}}
+        for span, (a, b) in spans.items():
+            part = scaled.loc[a:b]
+            lev_part = lev.loc[a:b]
+            row["spans"][span] = {**performance(part), "max_drawdown": max_drawdown(part),
+                                  "months": int(len(part)), "first": f"{part.index[0]:%Y-%m}",
+                                  "last": f"{part.index[-1]:%Y-%m}",
+                                  "mean_leverage": float(lev_part.mean()),
+                                  "min_leverage": float(lev_part.min()), "max_leverage": float(lev_part.max()),
+                                  "vol_over_target": performance(part)["ann_vol"] / target,
+                                  "worst_month_name": f"{part.idxmin():%Y-%m}"}
+        out["rows"][name] = row
+    return out
+
+
+def loss_run_verdicts(run: dict, level: dict, saved: dict | None = None) -> dict:
+    """The seven predictions. `saved` is the results file, if it has
+    section 25, so the flat root's holdout row can be checked against
+    the one written down."""
+    windows = sorted(int(w) for w in run["windows"])
+    ests = list(run["windows"][str(windows[0])])
+    sizing = [e for e in ests if e != "month_flat"]
+
+    def cell(w, est, key):
+        return run["windows"][str(w)][est][key]
+
+    raw_sharpe = run["raw"]["sharpe"]
+    seed_label = f"first {level['seed_months']} months"
+    rows = level["rows"]
+    flat_saved = None
+    if saved is not None and "month_verdicts" in saved:
+        flat_rows = [r for r in saved["month_verdicts"].get("flat_rows", []) if r["label"].endswith("flat")]
+        if flat_rows:
+            mine = rows["flat root"]["spans"]["holdout"]
+            flat_saved = bool(abs(mine["sharpe"] - flat_rows[0]["sleeve_sharpe"]) < 1e-9
+                              and abs(mine["mean_leverage"] - flat_rows[0]["mean_leverage_holdout"]) < 1e-9)
+    v = {"windows": windows, "estimators": ests, "run": run["run"], "after": run["after"],
+         "raw_2008_sharpe": raw_sharpe,
+         "after_bigger_than_run": run["raw"]["after_bigger_than_run"],
+         "after_is_biggest_month_on_tape": run["raw"]["after_is_biggest_month_on_tape"],
+         "section_25_flat_row_reproduced": flat_saved,
+         "table": {w: {e: {k: cell(w, e, k) for k in ("leverage_into_first", "leverage_into_after", "left_on_into_after",
+                                                        "cuts_after_each_loss", "saved_over_run", "given_back_after",
+                                                        "net_of_cutting", "sharpe", "max_drawdown", "mean_leverage",
+                                                        "leverage_range", "run_scaled_sum", "scaled_after")}
+                       for e in ests} for w in windows},
+         "k_into_each": {w: {e: [p["in_ordinary_months"] for p in cell(w, e, "path")] for e in ests} for w in windows},
+         # 1. the cuts compound
+         "every_sizing_row_cuts_after_each_loss": all(c > 0 for w in windows for e in sizing
+                                                     for c in cell(w, e, "cuts_after_each_loss")),
+         "left_on_under_sixty_percent": {e: [cell(w, e, "left_on_into_after") < 0.6 for w in windows] for e in sizing},
+         "left_on_under_sixty_percent_everywhere": all(cell(w, e, "left_on_into_after") < 0.6
+                                                       for w in windows for e in sizing),
+         # 2. the mean-age saves most and gives back most, and nobody nets positive
+         "age_cuts_deepest_after_first": [cell(w, "ewma_age", "cuts_after_each_loss")[0]
+                                          > max(cell(w, e, "cuts_after_each_loss")[0] for e in sizing if e != "ewma_age")
+                                          for w in windows],
+         "age_saves_most": [cell(w, "ewma_age", "saved_over_run") > max(cell(w, e, "saved_over_run")
+                                                                        for e in sizing if e != "ewma_age") for w in windows],
+         "age_gives_back_most": [cell(w, "ewma_age", "given_back_after") > max(cell(w, e, "given_back_after")
+                                                                               for e in sizing if e != "ewma_age") for w in windows],
+         "saved_positive_everywhere": all(cell(w, e, "saved_over_run") > 0 for w in windows for e in sizing),
+         "net_negative_everywhere": all(cell(w, e, "net_of_cutting") < 0 for w in windows for e in sizing),
+         # 3. the raw year is still the best year
+         "no_sized_row_above_raw_sharpe": all(cell(w, e, "sharpe") < raw_sharpe for w in windows for e in sizing),
+         "best_sized_row": max(((w, e, cell(w, e, "sharpe")) for w in windows for e in ests), key=lambda t: t[2]),
+         # 4. the flat root is a constant
+         "flat_root_range_under_1.03": [cell(w, "month_flat", "leverage_range") < 1.03 for w in windows],
+         "flat_root_sharpe_within_0.02_of_raw": [bool(abs(cell(w, "month_flat", "sharpe") - raw_sharpe) < 0.02) for w in windows],
+         # 5. the first 36 months set a lower level
+         "level_first": level["level_first"], "level_full": level["level_full"],
+         "level_first_over_full": level["level_first_over_full"],
+         "first_level_at_least_ten_percent_under": bool(level["level_first_over_full"] < 0.9),
+         "seed_in_ordinary_months": level["seed_in_ordinary_months"],
+         # 6. a constant has the raw Sharpe, and the flat root never leaves the seed
+         "holdout_sharpe": {name: r["spans"]["holdout"]["sharpe"] for name, r in rows.items()},
+         "all_sharpe": {name: r["spans"]["all"]["sharpe"] for name, r in rows.items()},
+         "first_level_holdout_sharpe_is_raw": bool(abs(rows[seed_label]["spans"]["holdout"]["sharpe"]
+                                                       - rows["unsized"]["spans"]["holdout"]["sharpe"]) < 1e-9),
+         "first_level_above_flat_root_on_holdout": bool(rows[seed_label]["spans"]["holdout"]["sharpe"]
+                                                    > rows["flat root"]["spans"]["holdout"]["sharpe"]),
+         "flat_root_over_first_level": level["flat_root_over_first_level"],
+         "flat_root_within_twenty_percent_of_first_level_always": bool(level["flat_root_over_first_level"]["share_within_twenty_percent"] == 1.0),
+         # 7. the vol a level delivers
+         "vol_over_target": {name: {span: r["spans"][span]["vol_over_target"] for span in r["spans"]} for name, r in rows.items()},
+         "first_level_all_vol_under_nine_percent": bool(rows[seed_label]["spans"]["all"]["ann_vol"] < 0.09),
+         "holdout_vol_ratio_first_over_flat": rows[seed_label]["spans"]["holdout"]["ann_vol"] / rows["flat root"]["spans"]["holdout"]["ann_vol"],
+         "holdout_vol_ratio_matches_levels": bool(abs(rows[seed_label]["spans"]["holdout"]["ann_vol"] / rows["flat root"]["spans"]["holdout"]["ann_vol"]
+                                                      - level["level_first"] / rows["flat root"]["spans"]["holdout"]["mean_leverage"]) < 0.02),
+         "max_drawdown": {name: {span: r["spans"][span]["max_drawdown"] for span in r["spans"]} for name, r in rows.items()},
+         "ann_return": {name: {span: r["spans"][span]["ann_return"] for span in r["spans"]} for name, r in rows.items()}}
+    return v
+
+
+def print_loss_run(run: dict, level: dict, v: dict) -> None:
+    raw = run["raw"]
+    print(f"\nTHREE LOSSES IN A ROW   {run['span']}: the sleeve alone at {run['target']:.0%} / {run['cap']:.0f}x through "
+          f"{', '.join(run['run'])} and the month after, {run['after']} at {raw['after_return']:+.2%}; "
+          f"raw {run['span']} Sharpe {raw['sharpe']:+.2f}, the run {raw['run_sum']:+.2%} summed")
+    if v["section_25_flat_row_reproduced"] is not None:
+        print(f"   section 25's flat root row reproduced on the holdout: {'yes' if v['section_25_flat_row_reproduced'] else 'NO'}")
+    for w in v["windows"]:
+        print(f"\n   {w}-month frame: leverage into each month and the cut after it; what the cuts saved over the "
+              "run and gave back in December; the year's Sharpe")
+        print(f"{'row':>12} " + " ".join(f"{m:>7} {'cut':>4}" for m in run["run"] + [run["after"]])
+              + f" {'saved':>7} {'back':>7} {'net':>7} {'Sharpe':>7} {'maxDD':>7} {'rng':>5}")
+        for e in v["estimators"]:
+            r = run["windows"][str(w)][e]
+            print(f"{e:>12} " + " ".join(f"{p['leverage_into']:>6.1f}x {p['cut_after']:>4.0%}" for p in r["path"])
+                  + f" {r['saved_over_run']:>+7.1%} {r['given_back_after']:>+7.1%} {r['net_of_cutting']:>+7.1%} "
+                  f"{r['sharpe']:>+7.2f} {r['max_drawdown']:>7.1%} {r['leverage_range']:>5.2f}")
+    print(f"\nTHE LEVEL SET ON THE FIRST {level['seed_months']} MONTHS   {level['target']:.0%} over the rms of "
+          f"{level['since']}'s seed: {level['level_first']:.2f}x; the whole tape's: {level['level_full']:.2f}x; "
+          f"the flat root ran {level['flat_root_first_leverage']:.2f}x to {level['flat_root_last_leverage']:.2f}x")
+    print("   the seed's biggest months in ordinary months of the rest of the tape: "
+          + ", ".join(f"{m} {k:.0f}" for m, k in level["seed_in_ordinary_months"].items()))
+    for span in ("seen", "holdout", "all"):
+        first = next(iter(level["rows"].values()))["spans"][span]
+        print(f"\n   {span}: {first['first']} to {first['last']}, {first['months']} months")
+        print(f"{'row':>16} {'ann ret':>8} {'vol':>7} {'vol/tgt':>8} {'Sharpe':>7} {'worst':>7} {'maxDD':>7} {'lev':>12}")
+        for name, r in level["rows"].items():
+            s = r["spans"][span]
+            print(f"{name:>16} {s['ann_return']:>+8.1%} {s['ann_vol']:>7.1%} {s['vol_over_target']:>8.2f} "
+                  f"{s['sharpe']:>+7.2f} {s['worst_month']:>+7.1%} {s['max_drawdown']:>7.1%} "
+                  f"{s['min_leverage']:>4.2f}-{s['max_leverage']:<4.2f}x")
+    print("\n   the predictions:")
+    print(f"   1. every sizing row cuts after each loss: {v['every_sizing_row_cuts_after_each_loss']}; into December "
+          f"under 60% of September at every row and window: {v['left_on_under_sixty_percent_everywhere']}")
+    print(f"   2. mean-age cuts deepest after September: {v['age_cuts_deepest_after_first']}, saves most: {v['age_saves_most']}, "
+          f"gives back most: {v['age_gives_back_most']}; saved > 0 everywhere: {v['saved_positive_everywhere']}, "
+          f"net < 0 everywhere: {v['net_negative_everywhere']}")
+    best = v["best_sized_row"]
+    print(f"   3. no sized row above the raw {v['raw_2008_sharpe']:+.2f}: {v['no_sized_row_above_raw_sharpe']} "
+          f"(best {best[1]} at {best[0]}mo, {best[2]:+.2f})")
+    print(f"   4. flat root range under 1.03: {v['flat_root_range_under_1.03']}, Sharpe within 0.02 of raw: "
+          f"{v['flat_root_sharpe_within_0.02_of_raw']}")
+    print(f"   5. first-{level['seed_months']} level {v['level_first']:.2f}x over the whole tape's {v['level_full']:.2f}x is "
+          f"{v['level_first_over_full']:.2f}; at least 10% under: {v['first_level_at_least_ten_percent_under']}")
+    print(f"   6. first-level holdout Sharpe is the raw to the digit: {v['first_level_holdout_sharpe_is_raw']}, above the flat "
+          f"root's: {v['first_level_above_flat_root_on_holdout']}; flat root within 20% of the level in every month: "
+          f"{v['flat_root_within_twenty_percent_of_first_level_always']} "
+          f"({v['flat_root_over_first_level']['min']:.2f} to {v['flat_root_over_first_level']['max']:.2f})")
+    print(f"   7. first-level vol since {level['since']} under 9%: {v['first_level_all_vol_under_nine_percent']} "
+          f"({v['vol_over_target']['first %d months' % level['seed_months']]['all']:.2f} of target); holdout vol over the "
+          f"flat root's {v['holdout_vol_ratio_first_over_flat']:.2f}, the levels' ratio: {v['holdout_vol_ratio_matches_levels']}")
+
+
 # ---------- reporting ----------
 
 def print_holdout(study: dict) -> None:
@@ -1660,6 +2014,7 @@ def main() -> None:
     study.update(estimator_section())
     study.update(age_section(study))
     study.update(month_section(study))
+    study.update(loss_run_section(study))
     os.makedirs("results", exist_ok=True)
     with open(OUT, "w") as fh:
         json.dump(study, fh, indent=1, default=float)
@@ -1688,6 +2043,27 @@ def month_section(study: dict | None = None) -> dict:
     verdicts = month_verdicts(month, stress, study)
     print_month(month, stress, verdicts)
     return {"month_sweep": month, "stress_sweep": stress, "month_verdicts": verdicts}
+
+
+def loss_run_section(study: dict | None = None) -> dict:
+    volcarry = volcarry_extended()
+    run = loss_run_sweep(volcarry, LOSS_RUN_SPAN, LOSS_RUN, LOSS_RUN_WINDOWS, loss_run_estimators(),
+                         KEPT_MEAN[0][2], KEPT_MEAN[0][1])
+    level = honest_level_study(volcarry, LEVEL_SEED_MONTHS, MONTH_LAG, MONTH_WINDOW,
+                               KEPT_MEAN[0][2], KEPT_MEAN[0][1], HOLDOUT_FROM)
+    verdicts = loss_run_verdicts(run, level, study)
+    print_loss_run(run, level, verdicts)
+    return {"loss_run_sweep": run, "honest_level": level, "loss_run_verdicts": verdicts}
+
+
+def main_loss_run_only() -> None:
+    """Section 26 on its own, beside sections 19-25."""
+    with open(OUT) as fh:
+        study = json.load(fh)
+    study.update(loss_run_section(study))
+    with open(OUT, "w") as fh:
+        json.dump(study, fh, indent=1, default=float)
+    print(f"\nwrote {OUT}")
 
 
 def main_month_only() -> None:
@@ -1724,7 +2100,9 @@ def main_estimator_only() -> None:
 
 if __name__ == "__main__":
     import sys
-    if "--month" in sys.argv[1:]:
+    if "--stress-2008" in sys.argv[1:]:
+        main_loss_run_only()
+    elif "--month" in sys.argv[1:]:
         main_month_only()
     elif "--age" in sys.argv[1:]:
         main_age_only()

@@ -1283,6 +1283,35 @@ def ewma_month_vol(returns: pd.Series, window: int,
                     lag=lag, weight=weight, branch=branch)
 
 
+def level_from_first_months(returns: pd.Series, months: int, target: float = VOL_TARGET,
+                            cap: float | None = None) -> float:
+    """The leverage a desk sets from the first `months` months and never
+    revisits: target over their root mean square, annualized, capped.
+
+    Section 25's flat root ran the holdout at a constant 3x and was the best
+    sleeve in the file, but its 3x was the mean square of the whole tape, a
+    number nobody had in 2010. This is the same rule on the only months a
+    desk had then - and it is the number the flat root's recursion seeds
+    on, so the flat root is this level with a 315-month tilt. The rms and
+    not the sample std, for section 22's reason: the std throws away the
+    mean, and the level is meant to stand in for the rms-based rows.
+    """
+    if len(returns) < months:
+        raise ValueError(f"{months} months asked for, {len(returns)} on the tape")
+    rms = float(np.sqrt((returns.iloc[:months] ** 2).mean())) * np.sqrt(MONTHS_PER_YEAR)
+    level = target / rms
+    return float(level if cap is None else min(level, cap))
+
+
+def max_drawdown(monthly: pd.Series) -> float:
+    """The deepest peak-to-trough fall of the compounded path, as a
+    negative fraction. Sharpe does not see leverage - any constant
+    multiple of a series has the same one - and this is the number that
+    does, which is what section 26 needs to score a level by."""
+    path = (1.0 + monthly).cumprod()
+    return float((path / path.cummax() - 1.0).min())
+
+
 def statarb_trailing_vol(path: str = "sleeves/statarb/results/portfolio.json",
                          window_days: int = VOL_WINDOW_DAYS) -> pd.Series:
     """The pairs book's vol from its daily P&L, stamped on the month it sizes.
