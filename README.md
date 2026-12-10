@@ -257,11 +257,11 @@ window contains no 2008 and no March 2020, which inflates the volatility sleeve'
 Sharpe by 0.55 — all of it in the risk, almost none in the return the optimizer
 actually acted on.
 
-410 tests.
+431 tests.
 
 ```bash
 pip install -r requirements.txt
-python -m pytest -q                 # 410 passed
+python -m pytest -q                 # 431 passed
 
 # all of it together
 python multi_strategy.py            # allocate across the sleeves, the headline result

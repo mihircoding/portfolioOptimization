@@ -82,3 +82,29 @@ class TestMaxSharpeTurnoverPenalized:
         turnover_plain = np.abs(w_plain - w_prev).sum()
         turnover_penalized = np.abs(w_penalized - w_prev).sum()
         assert turnover_penalized < turnover_plain
+
+
+class TestSolverFalseStop:
+    """scipy 1.16's SLSQP stops with status 8 on this case. The point it stops
+    at is the long-only tangency portfolio (checked against a 400-point grid
+    over the simplex: the grid's best is 0.1275 / 0.8725 / 0, Sharpe 4.0092,
+    and SLSQP's point beats it by 6e-7). The old code raised on it and took CI
+    down with it. These are the inputs from the test that first broke."""
+
+    MU = np.array([0.0087709268, 0.0671359724, -0.121129071])
+    COV = np.diag([0.0002564771, 0.0002857446, 0.0062517778])
+
+    def test_the_corner_case_solves(self):
+        w = max_sharpe_weights(self.MU, self.COV)
+        assert w.sum() == pytest.approx(1.0)
+        assert (w >= -1e-10).all()
+        assert w[2] == pytest.approx(0.0, abs=1e-8)
+        assert w[1] == pytest.approx(0.873, abs=2e-3)
+
+    def test_and_it_is_the_optimum(self):
+        w = max_sharpe_weights(self.MU, self.COV)
+        best = portfolio_performance(w, self.MU, self.COV)[2]
+        rng = np.random.default_rng(0)
+        for _ in range(2000):
+            trial = rng.dirichlet(np.ones(3))
+            assert portfolio_performance(trial, self.MU, self.COV)[2] <= best + 1e-9

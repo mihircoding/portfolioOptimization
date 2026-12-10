@@ -27,6 +27,36 @@ def _setup(n: int, long_only: bool) -> dict:
     }
 
 
+def _solve(objective, x0: np.ndarray, long_only: bool, what: str) -> np.ndarray:
+    """Run SLSQP and refuse to hand back a failed solve - with one exception.
+
+    scipy 1.16 rewrote SLSQP, and the new one sometimes stops with status 8
+    ("positive directional derivative for linesearch") at a corner of the
+    long-only box where a weight has just hit zero. Checked by hand on the case
+    that broke CI: the iterate it stops at is the optimum, better than a
+    400-point grid over the simplex, and a restart from that point lands on the
+    same point with the same message. So that pattern is accepted: the restart
+    has to reproduce the point to ftol, and the point has to be fully invested
+    and inside the bounds. Anything else still raises, because an optimizer
+    that silently returns x0 is the bug the module docstring warns about.
+    """
+    n = len(x0)
+    setup = _setup(n, long_only)
+    result = minimize(objective, x0=x0, **setup)
+    if result.success:
+        return result.x
+    if result.status == 8:
+        again = minimize(objective, x0=result.x, **setup)
+        if again.success:
+            return again.x
+        same_point = np.allclose(again.x, result.x, atol=1e-8)
+        invested = abs(again.x.sum() - 1.0) < 1e-8
+        in_bounds = (again.x >= -1e-10).all() if long_only else True
+        if same_point and invested and in_bounds:
+            return again.x
+    raise RuntimeError(f"{what} optimization failed: {result.message}")
+
+
 def portfolio_performance(w: np.ndarray, mu: np.ndarray, cov: np.ndarray,
                           rf: float = 0.0) -> tuple[float, float, float]:
     """Return (expected_return, volatility, sharpe) for weights w.
@@ -52,10 +82,7 @@ def min_variance_weights(cov: np.ndarray, long_only: bool = True) -> np.ndarray:
     That is why practitioners trust min-variance more than max-Sharpe.
     """
     n = len(cov)
-    result = minimize(lambda w: w @ cov @ w, x0=np.full(n, 1 / n), **_setup(n, long_only))
-    if not result.success:
-        raise RuntimeError(f"min-variance optimization failed: {result.message}")
-    return result.x
+    return _solve(lambda w: w @ cov @ w, np.full(n, 1 / n), long_only, "min-variance")
 
 def min_variance_weights_analytic(cov: np.ndarray) -> np.ndarray:
     """The unconstrained global minimum-variance portfolio, in closed form:
@@ -98,11 +125,8 @@ def max_sharpe_weights(mu: np.ndarray, cov: np.ndarray, rf: float = 0.0,
     whichever asset had the best in-sample luck. See RESULTS.md.
     """
     n = len(mu)
-    result = minimize(lambda w: -portfolio_performance(w, mu, cov, rf)[2],
-                      x0=np.full(n, 1 / n), **_setup(n, long_only))
-    if not result.success:
-        raise RuntimeError(f"max-Sharpe optimization failed: {result.message}")
-    return result.x
+    return _solve(lambda w: -portfolio_performance(w, mu, cov, rf)[2],
+                  np.full(n, 1 / n), long_only, "max-Sharpe")
 
 
 def max_utility_weights(mu: np.ndarray, cov: np.ndarray, risk_aversion: float,
@@ -123,11 +147,8 @@ def max_utility_weights(mu: np.ndarray, cov: np.ndarray, risk_aversion: float,
     the rest of this repo assumes.
     """
     n = len(mu)
-    result = minimize(lambda w: -(w @ mu) + 0.5 * risk_aversion * (w @ cov @ w),
-                      x0=np.full(n, 1 / n), **_setup(n, long_only))
-    if not result.success:
-        raise RuntimeError(f"max-utility optimization failed: {result.message}")
-    return result.x
+    return _solve(lambda w: -(w @ mu) + 0.5 * risk_aversion * (w @ cov @ w),
+                  np.full(n, 1 / n), long_only, "max-utility")
 
 
 def max_sharpe_turnover_penalized(mu: np.ndarray, cov: np.ndarray, w_prev: np.ndarray,
@@ -154,7 +175,4 @@ def max_sharpe_turnover_penalized(mu: np.ndarray, cov: np.ndarray, w_prev: np.nd
         _, _, sharpe = portfolio_performance(w, mu, cov, rf)
         return -sharpe + penalty * float(np.sum((w - w_prev) ** 2))
 
-    result = minimize(objective, x0=w_prev, **_setup(n, long_only))
-    if not result.success:
-        raise RuntimeError(f"turnover-penalized optimization failed: {result.message}")
-    return result.x
+    return _solve(objective, np.asarray(w_prev, dtype=float), long_only, "turnover-penalized")
