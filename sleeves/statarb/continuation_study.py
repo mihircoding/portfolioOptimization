@@ -139,7 +139,11 @@ def lumpiness(daily: pd.Series) -> dict:
     d = daily.dropna()
     positive = d[d > 0].sort_values(ascending=False)
     top = positive.iloc[:max(1, int(round(0.05 * len(d))))].sum()
-    return {"excess_kurtosis": float(d.kurt()),
+    # A series with no variance has no kurtosis; pandas 3.1 returns nan for
+    # it where 3.0 returned a number, and a pure drift is the one case the
+    # tests build. Call it zero excess, which is what "no lumps" means.
+    kurt = float(d.kurt())
+    return {"excess_kurtosis": kurt if np.isfinite(kurt) else 0.0,
             "top5pct_share_of_gains": float(top / positive.sum()) if positive.sum() > 0 else 0.0}
 
 

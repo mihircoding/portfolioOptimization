@@ -12,10 +12,8 @@ rather than drowned in noise.
 Usage:  python run_optimization.py
 """
 
-import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
-import yfinance as yf
 
 from src.black_litterman import (black_litterman_weights, equilibrium_returns,
                                  implied_risk_aversion, relative_view)
@@ -71,6 +69,7 @@ def market_weights(tickers: list[str]) -> np.ndarray:
     information from after the fact, and RESULTS.md says so where the numbers
     are reported.
     """
+    import yfinance as yf  # only the two download paths need it; see main()
     aum = {}
     for t in tickers:
         try:
@@ -580,6 +579,10 @@ def cost_section(prices: pd.DataFrame, w_market: np.ndarray | None = None,
 
 
 def main() -> None:
+    # yfinance and matplotlib are imported where they are used, not at the
+    # top: the tests import this module for the walk-forward and the
+    # optimizer, never download and never draw, and CI installs neither.
+    import yfinance as yf
     prices = yf.download(UNIVERSE, start=START, end=END, auto_adjust=True,
                          progress=False)["Close"].dropna()
     prices = prices[UNIVERSE]  # yfinance sorts columns; keep our order
@@ -598,6 +601,7 @@ def main() -> None:
     cost_section(prices, w_mkt)
 
     ef = efficient_frontier(mu, cov, n_points=60)
+    import matplotlib.pyplot as plt
     fig, axes = plt.subplots(2, 1, figsize=(10, 11))
 
     axes[0].plot(ef["volatility"], ef["target_return"], "-", lw=1.5,

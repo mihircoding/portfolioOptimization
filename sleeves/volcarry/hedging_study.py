@@ -39,7 +39,6 @@ import os
 
 import numpy as np
 import pandas as pd
-import yfinance as yf
 
 from sleeves.volcarry.black_scholes import price
 from sleeves.volcarry.hedging import delta_hedge, gamma_pnl
@@ -109,6 +108,9 @@ def load(start: str = START, end: str = END, cache: str | None = DAILY_CACHE) ->
         data = data.rename(columns={TICKER: "spy", "^VIX": "vix"})
         if data.index[0] <= pd.Timestamp(start) + pd.Timedelta(days=7) and data.index[-1] >= pd.Timestamp(end) - pd.Timedelta(days=7):
             return data.loc[start:end]
+    # Imported here so a cached tape needs no yfinance - the tests and CI read
+    # the cache and never download.
+    import yfinance as yf
     data = yf.download([TICKER, "^VIX"], start=start, end=end, progress=False,
                        auto_adjust=True)["Close"].dropna()
     return data.rename(columns={TICKER: "spy", "^VIX": "vix"})
