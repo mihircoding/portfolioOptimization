@@ -837,8 +837,9 @@ which is the sixth prediction and the same mechanism as the third.
 ### What this does not model
 
 A spread hedged against the rest of the book, the other half of what the last section asked for,
-is not run; the result here says what it would find, since the thing the books share is the
-reversal days and not the names, but it is a claim and not a measurement. The matchings are
+~~is not run; the result here says what it would find, since the thing the books share is the
+reversal days and not the names, but it is a claim and not a measurement.~~ Run in the next
+section: the hedge is a scalar of 0.4 on the book, and the correlation moves by 0.03. The matchings are
 uniform, so a same-sector draw holds Financials at 9 pairs and Utilities at 1, and a sector with an
 odd count drops a different name each draw. 200 draws put the standard error on the means at
 about 0.02 of Sharpe, which is enough for the ranges above and not enough to rank anything inside
@@ -846,6 +847,119 @@ them. And nothing here changes what a pair is: the question from the start of th
 whether two names tied by a cointegration test, or by a sector, revert to each other, and the
 answer across seven sections is that on this universe with this window the thing that reverts is
 the cross-section, a 50-pair book holds most of that and the rest is a reading, not a trade.
+
+## Hedge every spread against the rest of its book, and find the hedge is a scalar
+
+Reproduce with: `python -m sleeves.statarb.book_hedge_study` (reads the scan and the universe
+tape from `results/` and `data/`; every pair's P&L is computed once, a draw is a column selection,
+about a minute). Output: `results/book_hedge_study.json`.
+
+The last section closed on two things it had not run. The factor section hedged every spread
+against the market's first principal component and found the two books' correlation did not move;
+the natural rejoinder was that the right hedge for a pair is not the market but the rest of its own
+book, which is what "the books share the days" means if it means anything. And the same-sector
+matching was uniform, which put Financials in 9 of its 47 pairs and Utilities in 1, so the 0.13 of
+gross Sharpe the sector sign was worth might have been one sector's. Both are run here on the same
+cache: 200 random matchings of the hundred names, 50 pairs each, under the shipped rules and 5 bps
+a side, plus 200 cross-sector matchings.
+
+The hedge. For every pair in a draw, its gross daily P&L is regressed on the equal-weight gross P&L
+of the other 49 over the trailing 250 days ending the day before, refit monthly, and what is traded
+is the residual. The hedge is a position in the other 49 pairs — beta/49 of each — so it pays 5 bps
+on its own changes like any other leg. It is on from the first day with 250 traded days behind it,
+28 March 2022, and raw and hedged are read on those 944 days, which is why the raw numbers below
+differ from the last section's (gross Sharpe +0.17 on these days against +0.06 on the whole span).
+One piece of algebra was written down before the run, because it decides what the hedge can do.
+With R_i the mean of the other 49 and S the sum of all 50, R_i = (S − G_i)/49, so
+
+    Σ_i β_i R_i = β̄ S − Σ_i (β_i − β̄) G_i / 49,
+
+and the hedged book is (1 − β̄) times the raw book less a term that is a fiftieth of a sum weighted
+by each beta's distance from the mean. Unless the betas spread very wide, hedging every pair against
+the rest of the book is multiplying the book by a number. So three arms: the hedge as described, the
+same at a 120-day window, and a *shared* arm where every pair is hedged at the day's cross-sectional
+mean beta, which is the scalar on its own.
+
+Seven predictions, written first. A pair's beta on the rest of its book averages 0.40–0.80 with a
+cross-sectional std over 0.20 (for 50 pairs at a common pairwise correlation ρ, β = 49ρ/(1+48ρ)).
+Hedged, the correlation with the 60-day reversal portfolio stays within 0.10 of raw. The hedged
+gross Sharpe stays within 0.10 of raw and the net falls by at least 0.20, because the hedge pays
+β̄ of the book's tickets again on a book (1 − β̄) the size. 9 April 2025 is still the best day and
+3 April the worst in over half the hedged draws. The shared arm correlates above +0.99 with the
+hedge in every draw and (1 − β̄) × raw explains over 95% of the hedged variance. Capping every
+sector at four pairs moves the same-minus-cross gap by under 0.05 and leaves same lower in 55–75%
+of paired draws. Dropping the Financials pairs moves the gap by under 0.05. Six held; the cap
+failed.
+
+### The hedge is 0.4 times the book, and it costs more than it leaves
+
+```
+                                  raw           hedged (250d)    shared beta     hedged (120d)
+   random draws, 944 days
+   daily vol                    0.175%           0.073%           0.072%          0.078%
+   gross return (span)          +1.64%           +0.79%           +0.78%          -0.20%
+   net return (span)            -0.02%           -2.16%           -1.88%          -3.87%
+   gross Sharpe (mean)          +0.17            +0.18            +0.18           -0.04
+   net Sharpe (mean)            +0.01            -0.50            -0.45           -0.75
+   corr with reversal decile    +0.75            +0.72            +0.72           +0.71
+   best day = 9 Apr 2025         86%              94%              93%             68%
+   worst day = 3 Apr 2025        68%              54%              51%             30%
+   excess kurtosis               7.2              8.7              8.6             6.4
+```
+
+The mean beta is 0.60 (p05–p95 across draws 0.51–0.67) and the common-correlation formula gives
+0.58 from a measured pairwise correlation of 0.028 — the first prediction held, and so did the
+closed form, which says the loading is not a property of any pair but of fifty pairs on one
+cross-section. The cross-sectional std of the betas is 0.81, four times the 0.20 floor, so the
+distance term in the algebra is not small by the betas' standard; it is small because it is
+divided by 49. The shared arm correlates at +0.9994 with the per-pair hedge (min 0.9991 across
+draws) and (1 − β̄) × raw explains 99.8% of the hedged variance. Hedging every spread against the
+rest of its book is multiplying the book by 0.4, refit monthly (β̄ by year: 0.67, 0.61, 0.49, 0.65).
+
+Which is why the correlation did not move: +0.75 to +0.72, and the April days are *more* dominant
+hedged, not less — 9 April is the best day in 94% of draws against 86%, kurtosis 8.7 against 7.2.
+A scalar on the book cannot change what the book correlates with; what the hedge took out is the
+component of each pair that is *not* in the rest of the book, and that is the quiet part. The vol
+falls by 58%, the gross return falls by 52%, the gross Sharpe is unchanged to the second decimal,
+and the net Sharpe goes from +0.01 to −0.50 because the hedge's own tickets cost 1.33% over the
+span against 1.65% for the pairs themselves — β̄ of the book's turnover again, as predicted, on a
+book 0.4 the size. The 120-day window is the same thing with a noisier beta (dispersion 0.97, β̄
+from 0.24 to 0.82 across days) and loses the gross too.
+
+### The cap moved the gap, and Financials was not the reason
+
+```
+                                   same-sector     cross-sector     gap (same − cross)    same lower
+   uniform matching (47 / 50)         -0.05           +0.09              -0.13                68%
+   capped at 4 per sector (31 / 31)   -0.06           +0.02              -0.08                57%
+   uniform, Financials pairs out (38)  -0.07           +0.12 (subset)     -0.16                72%
+```
+
+A stratification by share of names changes nothing — in a uniform matching each sector already
+gives floor(n/2) pairs, so Financials' 9 of 47 *is* its 18 of 100 names. What changes something is
+a cap: every sector with eight or more names gives four pairs, the three small ones what they have,
+31 pairs on 62 names, and the paired cross draw is a matching of the same 62 names with no
+same-sector pair. The gap goes from −0.13 to −0.08 and same-lower from 68% to 57% of paired draws,
+outside the 0.05 predicted — but the same-sector book barely moved (−0.05 to −0.06). It was the
+cross book that fell, +0.09 to +0.02, because 31 pairs on 62 names is a noisier book than 50 on
+100 (std of gross Sharpe across draws 0.25 against 0.20) and because the names the cap leaves out
+are the big sectors' — Financials, Tech, Health Care — whose cross-sector pairs were the best ones
+(a cross pair with a Financials leg has a mean Sharpe of +0.10, without one +0.02). Dropping the
+Financials pairs from the uniform same-sector draw moves the gap the other way, to −0.16 (72%): the
+same-sector book is worse without Financials, not better. The sector reading is not one sector's.
+It is also, as the last section said, 0.1 of Sharpe on a spread of ±0.4 across equally valid
+books, and nothing here makes it bigger.
+
+### What this does not model
+
+The hedge is contemporaneous and linear, and a scalar refit monthly is the only shape a book-mean
+hedge can take; a hedge that could tell the loud days from the quiet ones — the cross-section's own
+reversal, as a factor built from the hundred names' 60-day returns rather than from the book — is
+the version that might move the correlation, and it is the factor section's hedge with the
+right factor. The cap was one cap; a sweep from 2 to 9 pairs per sector would say whether the
+cross book's fall is the names or the count. And the span is the 944 days a 250-day window
+leaves, which holds April 2025 and not the quiet half of 2021; the last section's numbers are on
+the whole span and the two are not to be read against each other.
 
 ## Stretch goals
 

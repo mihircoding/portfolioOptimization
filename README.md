@@ -277,11 +277,11 @@ window contains no 2008 and no March 2020, which inflates the volatility sleeve'
 Sharpe by 0.55 — all of it in the risk, almost none in the return the optimizer
 actually acted on.
 
-437 tests.
+444 tests.
 
 ```bash
 pip install -r requirements.txt
-python -m pytest -q                 # 437 passed
+python -m pytest -q                 # 444 passed
 
 # all of it together
 python multi_strategy.py            # allocate across the sleeves, the headline result
@@ -304,6 +304,7 @@ python -m sleeves.statarb.sector_study    # pick the universe by sector instead,
 python -m sleeves.statarb.continuation_study # trade the sector as the sign of the trade instead
 python -m sleeves.statarb.factor_study    # hedge every spread against the cross-section's first component
 python -m sleeves.statarb.disjoint_study  # 50 pairs that share no names, 200 draws of each kind
+python -m sleeves.statarb.book_hedge_study # hedge every pair against the rest of its book
 python sleeves/statarb/screen_validity.py # the screen's 5% test rejects 15% of the time
 python sleeves/statarb/survivorship.py    # the bias priced instead of admitted
 python sleeves/statarb/walkforward.py     # refit the formation window, trade out of sample
@@ -400,6 +401,13 @@ pairs turn out to remove 15% of the vol: the vol of a pairs book on one
 cross-section is the cross-section's reversal days, in any names. The
 sector sign holds on the pair-level book, in 68% of draws, on a spread of
 gross Sharpe across draws (−0.31 to +0.48) wider than anything it moves.
+Hedge every pair against the rest of its own book, then, and the hedge
+turns out to be a scalar: 50 pairs on one cross-section load on each other
+at a mean beta of 0.60 (the closed form from a pairwise correlation of
+0.028 says 0.58), the per-pair hedge correlates at 0.9994 with "multiply
+the book by 0.4", and the correlation with the reversal portfolio goes
+from 0.75 to 0.72 while the April 2025 days get louder, not quieter. It
+takes out the quiet part of each pair and pays 1.3% in tickets to do it.
 
 ### The volatility sleeve
 
