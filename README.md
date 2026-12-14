@@ -328,6 +328,7 @@ python -m sleeves.statarb.continuation_study # trade the sector as the sign of t
 python -m sleeves.statarb.factor_study    # hedge every spread against the cross-section's first component
 python -m sleeves.statarb.disjoint_study  # 50 pairs that share no names, 200 draws of each kind
 python -m sleeves.statarb.book_hedge_study # hedge every pair against the rest of its book
+python -m sleeves.statarb.reversal_hedge_study # hedge every pair against the cross-section's own reversal; sweep the sector cap
 python sleeves/statarb/screen_validity.py # the screen's 5% test rejects 15% of the time
 python sleeves/statarb/survivorship.py    # the bias priced instead of admitted
 python sleeves/statarb/walkforward.py     # refit the formation window, trade out of sample
@@ -432,6 +433,17 @@ at a mean beta of 0.60 (the closed form from a pairwise correlation of
 the book by 0.4", and the correlation with the reversal portfolio goes
 from 0.75 to 0.72 while the April 2025 days get louder, not quieter. It
 takes out the quiet part of each pair and pays 1.3% in tickets to do it.
+Hedge every pair against the cross-section's own 60-day reversal portfolio
+instead, at a trailing beta of 0.08, and this time it is the factor: the
+correlation goes from 0.75 to 0.02, the vol falls by a third, kurtosis goes
+from 7.2 to 1.9, 9 April 2025 is the best day in no draw at all, and the
+gross Sharpe rises from +0.17 to +0.21 — while the net falls from +0.01 to
+−0.35, because the deciles turn over half their notional a day and the
+hedge's tickets (2.2%) exceed the book's own (1.65%). Sweeping the cap on
+pairs per sector from 2 to 9 gives the sector gap its whole curve, +0.08 to
+−0.16: the cross book's fall under a cap is the names it drops, not the
+count, and the same-sector book's level is three pairs in sectors too small
+to cap; without them it is −0.16 at every cap.
 
 ### The volatility sleeve
 

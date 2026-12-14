@@ -961,6 +961,159 @@ cross book's fall is the names or the count. And the span is the 944 days a 250-
 leaves, which holds April 2025 and not the quiet half of 2021; the last section's numbers are on
 the whole span and the two are not to be read against each other.
 
+## Hedge every spread against the cross-section's own reversal, and find the loud days go and the tickets do not
+
+Reproduce with: `python -m sleeves.statarb.reversal_hedge_study` (reads the scan and the universe
+tape from `results/` and `data/`; every pair's P&L is computed once, a draw is a column selection,
+about 75 seconds). Output: `results/reversal_hedge_study.json`.
+
+The last section closed on two things it had not run. The book hedge was a scalar, and a scalar
+on the book cannot change what the book correlates with, so the hedge that might was named and
+not run: the cross-section's own 60-day reversal, as a factor built from the hundred names and not
+from the book, which is the factor section's hedge with the right factor. And the sector cap was
+one cap, four pairs a sector, which moved the same-minus-cross gap from −0.13 to −0.08 by making
+the cross book worse; a sweep from 2 to 9 would say whether that was the names or the count. Both
+run here on the same cache and in the disjoint study's random sequence, so the raw arm is the last
+section's raw arm to the digit (gross Sharpe +0.169726 on the 944 days from 28 March 2022, both
+here and in `book_hedge_study.json`), which is the check on the harness.
+
+The hedge. The factor is the long-worst-ten short-best-ten 60-day portfolio every section since
+the factor one has read the books against, written out as name weights: +1/10 on ten names and
+−1/10 on ten, known the day before, rebuilt daily, which the weights say is a turnover of 0.50 of
+notional a day. For every pair in a draw, its gross P&L is regressed on that portfolio's return
+over the trailing 250 days ending the day before, refit monthly, and what is traded is the
+residual; the hedge is a position of −β in the portfolio and pays 5 bps on its own changes, most
+of which are the portfolio's. One identity before the run, the mirror of the last section's: with
+one regressor, the mean of fifty residuals is the book less the mean beta times the factor, so the
+per-pair hedge and a hedge on the book at β̄ have the same gross P&L and differ only in tickets.
+A *netted* arm is that second hedge, the fifty positions in the one portfolio netted before they
+are charged.
+
+Seven predictions, written first. The mean beta is between 0.05 and 0.12 (the book's +0.75 on a
+vol of 0.175% against the portfolio's 1.62% implies 0.08) with a cross-sectional std above 0.05.
+Hedged, the correlation with the reversal portfolio is within 0.20 of zero. The vol falls by 25–45%
+(√(1 − 0.75²) = 0.66). 9 April 2025 is the best day and 3 April the worst in fewer than half the
+hedged draws. The gross Sharpe stays within 0.10 of raw, the net falls by at least 0.20, and the
+hedge's tickets exceed the book's own. The gap is negative at every cap from 2 to 9 with same lower
+in more than half of paired draws at every cap, and the cap-9 gap is within 0.03 of the uniform
+−0.134. The cross book on the capped names rises with the cap (Spearman above 0.7) and sits below
+the cross book on as many random names at every cap from 2 to 6. Six held; the sixth failed, at
+cap 2.
+
+### The hedge is 0.08 of the reversal portfolio, and this time it is the factor
+
+```
+                                  raw          book-hedged     reversal-hedged    netted
+   random draws, 944 days                      (last section)
+   daily vol                    0.175%           0.073%           0.117%          0.117%
+   gross return (span)          +1.64%           +0.79%           +1.40%          +1.40%
+   net return (span)            -0.02%           -2.16%           -2.46%          -2.11%
+   gross Sharpe (mean)          +0.17            +0.18            +0.21           +0.21
+   net Sharpe (mean)            +0.01            -0.50            -0.35           -0.30
+   corr with reversal decile    +0.75            +0.72            +0.02           +0.02
+   best day = 9 Apr 2025         86%              94%               0%              0%
+   worst day = 3 Apr 2025        68%              54%              22%             22%
+   excess kurtosis               7.2              8.7              1.9             1.9
+   best 5% of days' share        33%              35%              29%             29%
+   hedge tickets (span)           -               1.33%            2.23%           1.88%
+```
+
+The mean beta is 0.079 (p05–p95 across draws 0.065–0.093), the ex post beta of the book on the
+factor over the same days is 0.081, and the back-of-envelope said 0.08: the first prediction held
+and so did the arithmetic. The betas are noisy where the last section's were wide — the
+cross-sectional std is 0.104, larger than the mean, and 16% of pair-days carry a negative beta,
+since a pair that is flat on 53% of its days gives 250 days of regression about 120 days of signal
+— but β̄ is steady: 0.076, 0.080, 0.073 and 0.088 by year, never outside 0.062–0.098 on any day.
+And it works. The correlation with the reversal portfolio goes from +0.75 to +0.02 (−0.05 to +0.09
+across draws), the vol falls by a third, which is the 0.75² of the variance the factor explained,
+and the gross Sharpe rises from +0.17 to +0.21 because the portfolio's own Sharpe on these 944
+days is +0.04: the hedge takes out 0.08 of a trade that made nothing and leaves the return on
+two-thirds of the vol. The cross-sector draws say the same at every line (β 0.081, correlation
++0.75 to +0.02, gross +0.19 to +0.24, net +0.04 to −0.32).
+
+The net is the fourth line of the fifth prediction, and it held for the reason given: the deciles
+rebalance daily, so a position of 0.08 in them trades 0.04 of notional a day, and over the span
+the hedge's tickets come to 2.23% against the book's own 1.65% — the hedge costs more to hold than
+the thing it hedges. Netting the fifty positions into one before charging them takes that to 1.88%
+(the per-pair betas of mixed sign hedge each other and pay twice for it), and the net Sharpe from
+−0.35 to −0.30, still 0.31 under the raw. The book hedge paid 1.33% to multiply the book by 0.4;
+this pays 1.9–2.2% to take the factor out, and the two are not alternatives: one removes the quiet
+part of each pair and the other the loud part of the book.
+
+### The loud days are spread, not gone
+
+The fourth prediction held by more than it asked. 9 April 2025 was the best day in 86% of raw
+draws and 94% of book-hedged ones; it is the best day in none of the reversal-hedged draws. 3 April
+goes from the worst in 68% to the worst in 22%. Kurtosis goes from 7.2 to 1.9, under the 3.3 the
+factor hedge got to on the full book, and the best 5% of days hold 29% of the gains instead of
+33%. What replaces April is not one day: 10 November 2022 is the best day in 24% of hedged draws
+(it was already second, in 13%, raw), 31 July 2024 and 10 September 2025 in 10% each; the worst is
+3 April in 22%, 30 July 2024 in 16%, 12 May 2025 in 8%. These are the days the cross-section
+moved most and a beta of 0.08 did not quite cover: ex post, the book's beta on the factor's loudest
+5% of days is 0.090 against 0.074 on the rest, the hedged book still correlates at +0.22 with the
+factor on those days, and they hold 15% of its squared P&L against 35% of the raw's and the 5%
+that an even spread would give. So the residual is not the pair-level trade with the cross-section
+removed; it is the cross-section's reversal on the days the trailing beta understates it, in
+smaller pieces. The draws disagree about it more than they did about the raw: the 5th–95th
+percentile range of gross Sharpe across random draws is −0.55 to +0.98 hedged against −0.33 to
++0.67 raw, since what fifty pairs shared is out and what is left is the fifty pairs.
+
+### The cap curve: the cross book is the names, the same book is three pairs
+
+| cap | pairs | names | same | cross, on the names | cross, on as many names | gap | same lower | same, big sectors only | gap |
+|---|---|---|---|---|---|---|---|---|---|
+| 2 | 17 | 34 | +0.05 | −0.03 | +0.07 | +0.08 | 41% | −0.14 (14) | −0.11 (61%) |
+| 3 | 24 | 48 | −0.02 | +0.02 | +0.12 | −0.05 | 56% | −0.17 (21) | −0.20 (72%) |
+| 4 | 31 | 62 | −0.06 | +0.01 | +0.11 | −0.08 | 60% | −0.19 (28) | −0.20 (73%) |
+| 5 | 37 | 74 | −0.05 | +0.07 | +0.08 | −0.12 | 62% | −0.16 (34) | −0.23 (76%) |
+| 6 | 41 | 82 | −0.05 | +0.06 | +0.09 | −0.11 | 62% | −0.15 (38) | −0.22 (72%) |
+| 7 | 44 | 88 | −0.07 | +0.06 | +0.08 | −0.12 | 64% | −0.16 (41) | −0.22 (75%) |
+| 8 | 46 | 92 | −0.07 | +0.08 | +0.07 | −0.15 | 67% | −0.16 (43) | −0.24 (77%) |
+| 9 | 47 | 94 | −0.07 | +0.09 | +0.10 | −0.16 | 72% | −0.16 (44) | −0.25 (79%) |
+
+Gross Sharpe, mean of 200 draws on the whole span; the eight caps of a draw share its within-sector
+permutation, so cap c+1's book is cap c's with one more pair in every sector that has one to give.
+Cap 9 is the uniform matching (−0.16 here against −0.134 in the last section, a different random
+stream and 0.7 of a standard error apart) and cap 4 is the last section's 31 pairs (−0.08, 60%,
+against −0.083, 57%). The curve is monotone: −0.05 at 3, −0.08 at 4, −0.12 at 5, −0.16 at 9, and the
+share of paired draws with same lower runs 56% to 72%. Then at cap 2 the gap is +0.08 and same is
+lower in 41% of draws, which is the sixth prediction failing, and the two columns say what each
+side did.
+
+The cross side is the seventh prediction, which held: the cross book on the capped names goes from
+−0.03 at cap 2 to +0.09 at cap 9 (Spearman +0.88 against the cap), while the cross book on as
+many names drawn at random sits at +0.07 to +0.12 at every cap, with no trend. A cross book of 17
+pairs on 34 random names is within 0.03 of one of 47 on 94. A cross book on the 34 names a cap of 2
+leaves — two pairs' worth of every big sector, all of every small one — is 0.11 worse, and the
+difference is gone by cap 5, when the capped names are three-quarters of the universe. The fall
+the last section saw was the names, not the count, and it was 0.09 of Sharpe at cap 4 where it
+said 0.10.
+
+The same side is three pairs. A cap cannot touch a sector with fewer than four names, so Energy,
+Utilities and Real Estate give one pair each at every cap, and those three pairs are 18% of a
+cap-2 book and 6% of a uniform one. Real Estate's one pair, AMT–SPG, has a gross Sharpe of +0.78
+on the whole span, in every same-sector draw there is; the three Energy pairs make +0.35 as a book
+(COP–CVX +0.38, COP–XOM +0.34, CVX–XOM −0.04); Utilities' three make −0.02. Take the three small
+sectors out and the same-sector book is −0.14 to −0.19 at every cap, with no trend, and the gap
+against the same cross book is −0.11 at cap 2 and −0.20 to −0.25 at every cap above it, same lower
+in 61–79% of draws. The same-sector book of the big eight sectors is a worse book than the uniform
+one shows, and it is the same book at every cap; what the uniform −0.07 is reporting is 44 pairs at
+−0.16 and three at the top of the scan. The last section said the reading was not one sector's,
+and it is not: it is every big sector's, lifted by a pair of towers and two oil majors.
+
+### What this does not model
+
+The hedge is on whether or not the pair is, since a regression beta does not know the pair is flat;
+a hedge that is on only while the pair holds a position would pay fewer tickets and hedge the same
+days, and it is not run. The beta is one number per pair; the loud-day beta of 0.090 against 0.074
+says the loading is bigger when the factor is, and a hedge that scales with the factor's own
+trailing vol would be the next thing to try before giving up on the net. Nothing here changes what
+the net is: the raw book was +0.01 net, every hedge this project has run has made it worse, and the
+cheapest of them, netted, pays 1.9% over the span to take the book from +0.75 correlated with a
+reversal portfolio to +0.02 — which is the first time a hedge has done what it was for, and it is
+still a book that does not pay for its own tickets. The cap sweep is on the whole span and the
+hedge on the 944 days, as before, and the two are not to be read against each other.
+
 ## Stretch goals
 
 - **Kalman-filter hedge ratio** - done, see above and
