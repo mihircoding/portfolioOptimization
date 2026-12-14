@@ -299,11 +299,11 @@ window contains no 2008 and no March 2020, which inflates the volatility sleeve'
 Sharpe by 0.55 — all of it in the risk, almost none in the return the optimizer
 actually acted on.
 
-459 tests.
+474 tests.
 
 ```bash
 pip install -r requirements.txt
-python -m pytest -q                 # 459 passed
+python -m pytest -q                 # 474 passed
 
 # all of it together
 python multi_strategy.py            # allocate across the sleeves, the headline result
@@ -338,6 +338,7 @@ python sleeves/volcarry/hedging_study.py  # sell and hedge an ATM call monthly s
 python -m sleeves.volcarry.remark_study   # the same hedge at today's vol, the true one, the strike's own, and capped
 python -m sleeves.volcarry.sticky_study   # sticky strike proper, and a limit on how fast the delta may move
 python -m sleeves.volcarry.boundary_study # the plain boundary where the data ends, a cap that may rise, a band on every gap
+python -m sleeves.volcarry.spread_cost_study # a vol spread on every re-mark of the hedge vol, and the band at 6- and 12-month blocks
 python sleeves/volcarry/ssvi_study.py     # one arbitrage-free surface, not six smiles
 python sleeves/volcarry/arbitrage_study.py # butterfly and calendar checks on real quotes
 
@@ -511,6 +512,24 @@ over the plain week does not (63%), so the rule that picked between the
 two sticky arms on a Sharpe was picking on a coin. A cap that may rise
 with VIX binds on 13% of days and changes nothing, because the pinned
 level sits under VIX on exactly the days VIX makes a new high.
+No arm had paid anything for re-marking its hedge vol, so the next section
+charges a half-spread in vol points on every day the vol in the delta
+differs from the day before's, on the sale's own scale (VIX over 17.5)
+through the option's vega at that day's mark, and the sold-at hedge, which
+never re-marks, never pays. The whole edge is a hundredth of a vol point:
+the shipped arm's 0.009 a month over the sold-at hedge, less than the 0.013
+the sale's spread already costs, is gone at 0.011 of half-spread on the
+mean and 0.018 on the Sharpe, the band on the gap holds zero at 0.02 and
+sits entirely below it at 0.05, and at the 0.10 the sale pays every arm
+that re-marks is 0.3 to 0.6 of Sharpe under the one that never does. The
+charge lands where VIX is high, which is where the carry is, so the std
+falls with it (December 2008, sold at 68, pays the most and earns the
+most). The band on the gap to sold-at, re-run at six- and twelve-month
+blocks, is 0.13 wide at all three with the shipped arm ahead in 97% of
+draws at each, because the months the two arms differ in are small and do
+not come in runs (lag-one autocorrelation -0.16), and the gap to the plain
+week stays a coin at 63 to 67%; the sentence that said a twelve-month block
+would widen every band is struck.
 
 That P&L series is what `multi_strategy.py` allocates, and the March 2020 number
 is the one section 4 of RESULTS.md is about.

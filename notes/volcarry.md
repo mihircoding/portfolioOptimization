@@ -1325,8 +1325,11 @@ level, which is the surface's own output, so an arm can be pushed below
 the data by the extrapolation it is meant to avoid; the clean rule is a
 boundary in both T and theta, and the eight-day arm happens to be one.
 The bootstrap resamples months and keeps three of them together, which is
-enough for a crash and the month after it and not for a regime; a
-twelve-month block would widen every band. The rule now has a band in it,
+enough for a crash and the month after it and not for a regime; ~~a
+twelve-month block would widen every band~~ - it does not: at six and
+twelve the shipped arm's band is 1.65 to 3.00 and 1.64 to 2.95 against
+1.63 to 2.94, and the band on the gap to sold-at is 0.13 wide at all three,
+because the months the arms differ in do not come in runs (next section). The rule now has a band in it,
 and a band at 90% on 238 months means an arm will ship over another on
 the worst month more often than on the Sharpe, which is a choice about
 what the rule is for. Next: the eight-day arm's three extra plain days
@@ -1338,6 +1341,203 @@ the sold-at gap is the first number in this sleeve that says the sticky
 arms beat the hedge a textbook would run, and it should be re-run with
 the block at 6 and 12 before it is quoted. The section was four seconds
 of compute.
+
+### A spread on every re-mark, and the band at six and twelve months
+
+The two things the last section named. `spread_cost_study.py` runs them
+on the same 238 months and writes `results/spread_cost_study.json`. At a
+spread of zero its five arms are `boundary_study.json`'s to the fifth
+decimal, which is how that file rounds, with a largest difference of 0.0
+in every arm, and its block-3 gap to sold-at is that file's +0.008 to
++0.140 and 97.45% of draws to the digit, same draws and same seed; that is
+the harness check, and the pinned test is the shipped arm's std 0.63477.
+
+The cost first. No arm in the sleeve has paid anything for re-marking its
+hedge vol: the sale pays 0.10 vol points of half-spread once, scaled by
+VIX over 17.5 (0.013 a month on a premium of 2.27); the shares pay nothing;
+and the sticky arms take their delta from a level that moves every day
+without the move costing a cent. `remark_cost()` charges, on every hedge
+day where the vol in the delta differs from the day before's
+(`remark_days()`), a half-spread in vol points at that day's VIX on the
+sale's own scale (`remark_charge_pts()` is `half_spread_vol_pts()` day by
+day, so a re-mark at VIX 80 pays 4.6 times one at 17.5), converted to money
+through the option's vega at that day's spot, time left and mark. It is a
+penalty and not a trade. A desk that re-marks its delta has crossed no
+market, but it has taken its hedge from a quote it did not trade, and the
+charge is the price of asking that the quote be a traded one. The sold-at
+arm never re-marks and never pays, so the table is the spread at which
+each sticky arm's edge over the textbook hedge is gone. The charge is
+linear in the spread, so each arm-month is one number, the unit cost at
+one vol point, and the P&L at a spread s is the zero-cost P&L less s times
+it; the grid is 0, 0.02, 0.05, 0.10 (what the sale pays), 0.25, 0.50 and
+1.00, and the breakeven against sold-at is solved exactly,
+`breakeven_spreads()`, in closed form on the mean and as a root on the
+Sharpe. The arms are the five the question is about: sold-at, capped (the
+mark the plain days are), sticky-plain, the five-day arm
+`boundary_study.json` calls `shipped` (the name is kept so the file checks
+against it), and eight-capped, which the last section shipped over it.
+The second thing is `block_bootstrap_sharpes()` again, 2,000 draws, seed
+0, the same months to every arm, at blocks of 3, 6 and 12, on every
+spread of the grid. Six predictions written first; one held.
+
+```
+                               sold-at   capped  sticky-plain  shipped  eight-capped
+re-marks, share of hedge days     0.0%    57.8%         95.1%    61.3%         59.7%
+re-marks a month                   0.0     12.1          20.0     12.9          12.5
+months with none                   238       17             0       13            17
+unit cost at one vol point       0.000    0.784         1.312    0.823         0.824
+  median                         0.000    0.711         1.222    0.762         0.769
+  24 spike months                0.000    0.417         1.491    0.637         0.615
+  2020-03 (re-marks)             0 (0)  0.431 (2)   1.530 (20) 0.431 (5)   0.431 (2)
+
+annualized Sharpe, half-spread per re-mark of
+  0.00                            2.13     2.19          2.17     2.20          2.22
+  0.02                            2.13     2.13          2.04     2.13          2.15
+  0.05                            2.13     2.03          1.84     2.01          2.03
+  0.10                            2.13     1.86          1.50     1.81          1.83
+  0.25                            2.13     1.27          0.44     1.15          1.17
+  0.50                            2.13     0.10         -1.38    -0.05         -0.05
+  1.00                            2.13    -2.23         -4.46    -2.09         -2.12
+std dev of P&L
+  0.00                           0.640    0.644         0.650    0.635         0.630
+  0.10                           0.640    0.613         0.638    0.614         0.608
+  0.25                           0.640    0.576         0.626    0.593         0.587
+  1.00                           0.640    0.584         0.703    0.696         0.685
+worst month
+  0.00                          -2.697   -2.702        -3.244   -2.698        -2.698
+  0.10                          -2.697   -2.745        -3.397   -2.741        -2.741
+  0.25                          -2.697   -2.810        -3.627   -2.806        -2.806
+  1.00                          -2.697   -3.133        -4.775   -4.101        -3.920
+breakeven to sold-at, on the mean        0.016         0.009    0.011         0.012
+                      on the Sharpe      0.018         0.005    0.018         0.024
+
+paired gap to sold-at, 90% band at block 3, share of draws ahead
+  0.00                shipped +0.067 [+0.008, +0.140]  97%   eight-capped +0.089 [+0.035, +0.155] 100%
+  0.02                        -0.007 [-0.068, +0.061]  43%                +0.015 [-0.041, +0.078]  68%
+  0.05                        -0.122 [-0.190, -0.057]   0%                -0.101 [-0.166, -0.035]   1%
+  0.10                        -0.322 [-0.408, -0.248]   0%                -0.302 [-0.393, -0.223]   0%
+  0.25                        -0.980 [-1.173, -0.841]   0%                -0.964 [-1.166, -0.820]   0%
+```
+
+**The whole edge over the sold-at hedge is a hundredth of a vol point.**
+Prediction 27, the one that held: the shipped arm falls to the sold-at
+arm's mean at 0.011 vol points of half-spread per re-mark and to its
+Sharpe at 0.018, eight-capped at 0.012 and 0.024, sticky-plain at 0.009
+and 0.005, the capped arm at 0.016 and 0.018. The arithmetic is short.
+The shipped arm's mean is 0.009 a month over the sold-at arm's, less
+than the 0.013 the sale's own half-spread already costs; it re-marks on
+12.9 days a month at a vega of 0.4 sqrt(tau) per $100, 0.06 a point
+averaged over a month and the moneyness, times VIX over 17.5, which is
+0.82 a month at one vol point; and 0.009 over 0.82 is 0.011. At 0.02 the
+shipped arm's Sharpe is the sold-at arm's (2.127 against 2.134) and the
+band on the gap holds zero, -0.068 to +0.061, ahead in 43% of draws. At
+0.05 the band is -0.190 to -0.057, entirely below zero, with the shipped
+arm ahead in 7 draws of 2,000; prediction 30 had 0.05 holding zero and
+0.25 as the finding against the sticky arms, and the finding comes at a
+twentieth of the grid the section was asked for, so it failed. At 0.10,
+the half-spread the sale pays, every arm that re-marks is 0.28 to 0.64 of
+Sharpe under the hedge that never does, and beats it in 7 of the 24 spike
+months against 11 at no cost; at 0.25 sticky-plain's Sharpe is 0.44; at
+0.50 the shipped arm's mean is -0.008. The table past 0.05 is the same
+sentence at larger type.
+
+**The cap is what keeps the re-mark count down, and a re-mark on a call
+25% out costs nothing.** Prediction 25 held on four arms of five. The
+sold-at arm re-marks on no day; the capped arm on 57.8% of days, the
+shipped arm on 61.3% (12.9 a month, none in 13 months) and eight-capped
+on 59.7%, inside the bands called for, because on two consecutive days
+the cap binds the mark is the sold-at vol both days. sticky-plain was
+called at 20 of 20 in every month and is at 95.1%: 233 of 238 months,
+and the other five have 19, one day each of the plain week on which VIX
+closed to the hundredth where it closed the day before (16.86 on 28 June
+2013, 12.69 on 28 November 2023), so the plain mark did not move. In
+March 2020 the shipped arm re-marks on exactly five days, where
+prediction 28 said under five: 4 and 5 March, when the level dipped to
+33.1 under the 33.4 the call was sold at and came back, and 20, 23 and 24
+March, when the level fell to 23, 17 and 21 with the index 25% under the
+strike, where the call has no vega left, so those three cost nothing and
+the shipped arm's March unit cost is the capped arm's two re-marks' to
+the third decimal, 0.431. sticky-plain re-marks all 20 at VIX 40 to 80
+and pays 1.53 a point there. The other half of 28 failed on the worst
+month: at 1.0 vol point the shipped arm's March 2020 moves by 0.43 as
+called for, but its worst month is November 2008 at -4.10. That call was
+sold at 53.7, the level sat under the cap on 12 of 20 days (the put wing
+read at high variance) and crossed it on three more, VIX ran 48 to 81 so
+every re-mark paid three to four and a half times the spread, and the call
+was near enough the money to have vega: 2.62 a point, six times March
+2020's.
+
+**The spread is a tax on the best months, which is why the std falls with
+it.** The unit cost correlates 0.75 with the VIX the call was sold at.
+The 24 months sold above 30 pay 1.84 a point against 0.71 elsewhere, and
+earn 0.74 a month against 0.37. December 2008, sold at 68.5 with VIX
+falling all month so the cap never bound, re-marks on all 20 days, pays
+3.97 a point, the most on the tape, and is the shipped arm's best month
+(+3.71); March 2009, November 2008 and November 2011 are the next three,
+at 2.6 to 2.8, all sold above 34. So the std goes 0.635 to 0.614 to 0.593
+from 0 to 0.10 to 0.25 while the mean goes 0.403 to 0.321 to 0.198: the
+charge is proportional to VIX and so is the carry. Prediction 26 failed
+on sticky-plain's unit cost, 1.31 against the 0.7 to 1.2 called for; 20
+re-marks at a vega-times-anchor of 0.066, where I had put the vega at
+0.08 and forgotten that the arm's own level under VIX puts its mark
+further from the money. The shipped arm's 0.82 is inside its band, and
+its mean at 0.25 (0.198) and 0.50 (-0.008) are where the prediction put
+them.
+
+```
+no re-mark cost, 2,000 draws         block 3                 block 6                 block 12
+shipped minus sold-at     +0.067     [+0.008, +0.140] 97.5%  [+0.013, +0.147] 97.7%  [+0.012, +0.141] 97.4%
+  at 95%                             [-0.0004, +0.157]       [+0.0005, +0.163]       [-0.0003, +0.161]
+shipped minus sticky-plain +0.035    [-0.165, +0.176] 63.0%  [-0.157, +0.172] 64.6%  [-0.167, +0.167] 67.3%
+eight-capped minus sold-at +0.089    [+0.035, +0.155] 99.6%  [+0.041, +0.154] 99.9%  [+0.051, +0.149] 100.0%
+shipped's own Sharpe                 1.63 to 2.94            1.65 to 3.00            1.64 to 2.95
+sold-at's own Sharpe                 1.57 to 2.84            1.59 to 2.90            1.58 to 2.87
+```
+
+**The block does not move the band, because the months the two arms
+differ in do not come in runs.** Prediction 29 failed in both halves. The
+gap to sold-at at twelve-month blocks is +0.012 to +0.141 with the
+shipped arm ahead in 97.4% of draws, against +0.008 to +0.140 and 97.5%
+at three and +0.013 to +0.147 and 97.7% at six; the widths are 0.132,
+0.134 and 0.129, and the 95% band has zero on its edge at every block
+(-0.0004, +0.0005, -0.0003). The gap to sticky-plain is ahead in 63.0,
+64.6 and 67.3%, width 0.34 at all three. The shipped arm's own band is
+1.3 wide at every block. The reason is in the shape of the monthly gap.
+shipped minus sold-at differs from zero by more than 0.05 in 85 of 238
+months, has a lag-one autocorrelation of -0.16 and +0.06 at lags two and
+three, and the five late-crash months hold 4.7% of its sum of squares
+(the largest is May 2022 at +0.40; October 2008 is +0.30 and March 2020
+-0.001): it is a
+series of small, nearly independent differences, and a block bootstrap of
+an independent series is a plain bootstrap at any block length. The gap
+to sticky-plain is the opposite shape, 45% of its sum of squares in those
+five months (September 2008 +0.66, February 2020 +0.52, March 2020
++0.55), but they come as September-October-November 2008 and
+February-March 2020, which a three-month block already keeps together, so
+the longer blocks put the same months in the same draws. The share ahead
+drifting from 63 to 67% at twelve is twenty blocks of twelve being a
+coarser draw than eighty of three, not the band moving. The last
+section's "a twelve-month block would widen every band" is struck above.
+
+What this does not establish. The charge is a penalty with the sale's
+scale and no market behind it; nobody quotes a bid-ask on a mark, and a
+desk's real cost of re-marking is the stock it trades on the new delta,
+which `cost_bps` has charged since hedging_study.py and which no sticky
+arm has paid either. What the penalty measures is how small the sticky
+arms' edge is in the units a desk pays in: 0.009 a month, a hundredth of
+a vol point on thirteen re-marks, less than the sale's own spread. The
+anchor is the sale's; a constant spread is the `vix_anchor=None` switch
+in `remark_cost()` and was not run, and would move the cost out of
+December 2008 and into the calm months, where the carry is smaller, so
+the breakevens would fall, not rise. Zero sits on the edge of the 95%
+band at every block, which says the 0.067 is a 95% finding by a hair and
+no block length will make it more than that. Next: the stock cost on the
+sticky arms, at the 1 and 5 bp of the first study, which is the cost that
+is real; a re-mark that is charged only when the delta it implies moves
+the hedge by more than a threshold, so a mark that changes nothing costs
+nothing; and a paired bootstrap that resamples the gap's months with
+replacement one at a time, which this section says would give the same
+band and has not been run as such. Four seconds of compute.
 
 ## Things to notice when comparing to the market
 
