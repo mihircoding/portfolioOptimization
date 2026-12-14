@@ -1,10 +1,11 @@
 """Thirteen months nothing in multi_strategy.py has seen.
 
-Usage:  python holdout.py              (everything, sections 19-26)
+Usage:  python holdout.py              (everything, sections 19-27)
         python holdout.py --estimator  (section 23 only, written beside the rest)
         python holdout.py --age        (section 24 only, written beside the rest)
         python holdout.py --month      (section 25 only, written beside the rest)
         python holdout.py --stress-2008  (section 26 only, written beside the rest)
+        python holdout.py --second-loss  (section 27 only, written beside the rest)
 Verify with:  pytest tests/test_holdout.py
 
 Every section of multi_strategy.py ends in November 2024, because that is
@@ -52,9 +53,11 @@ from multi_strategy import (BETA_WINDOW_MONTHS, LEVERAGE_CAP, LOOKBACK_MONTHS, M
                             VOL_TARGET, VOL_WINDOW_MONTHS, allocators, beta_hedged,
                             estimate, market_monthly, paired_sharpe_bootstrap,
                             ewma_age_vol, ewma_lambda, ewma_month_vol, ewma_month_weight,
-                            ewma_vol, ewma_weight_ceiling, level_from_first_months, max_drawdown,
+                            ewma_vol, ewma_weight_ceiling, level_from_first_months,
+                            level_from_first_months_std, max_drawdown,
                             performance, statarb_monthly, statarb_trailing_vol, trailing_rms_vol,
-                            trailing_vol, vol_targeted, volcarry_monthly, xsmom_monthly)
+                            trailing_vol, vol_targeted, volcarry_monthly, wait_for_second_loss,
+                            xsmom_monthly)
 
 START = "2007-01-01"
 HOLDOUT_END = "2026-01-31"        # one month past 2025 so December's option has its 21 days
@@ -1960,6 +1963,528 @@ def print_loss_run(run: dict, level: dict, v: dict) -> None:
           f"flat root's {v['holdout_vol_ratio_first_over_flat']:.2f}, the levels' ratio: {v['holdout_vol_ratio_matches_levels']}")
 
 
+# ---------- section 27: a cut that waits for the second loss, and three sleeves at their own levels ----------
+
+# the gate lets a cut through only after this many losses in a row
+SECOND_LOSS = 2
+# 2008 read month by month as section 26 did, then 2020, 2022 and the
+# holdout read the way section 25 did, all at the two frames that reach 2008
+SECOND_LOSS_SPANS = (LOSS_RUN_SPAN,) + STRESS_SPANS
+SECOND_LOSS_WINDOWS = LOSS_RUN_WINDOWS
+
+
+def gate_on_tape(volcarry: pd.Series, losses: int = SECOND_LOSS) -> dict:
+    """How often the tape has `losses` losses in a row, and what the month
+    after them was: the gate is the same for every estimator, so this is
+    read once, on the whole tape from its third month."""
+    full = volcarry.copy()
+    full.index = full.index.to_period("M").to_timestamp("M")
+    loss = (full < 0).to_numpy()
+    opened = np.array([loss[i - losses:i].all() for i in range(losses, len(full))])
+    seen = full.iloc[losses:]
+    into = seen[opened]
+    return {"losses": losses, "months_seen": int(len(seen)), "opens": int(opened.sum()),
+            "share_open": float(opened.mean()),
+            "open_months": [f"{t:%Y-%m}" for t in into.index],
+            "into_returns": [float(v) for v in into],
+            "loss_share_after": float((into < 0).mean()) if len(into) else None,
+            "base_loss_share": float((seen < 0).mean()),
+            "mean_after": float(into.mean()) if len(into) else None, "mean_month": float(seen.mean()),
+            "losses_after": [f"{t:%Y-%m}" for t, v in into.items() if v < 0]}
+
+
+def _read_span(own: pd.DataFrame, leverage: pd.Series, start, end) -> dict:
+    """A span read the way stress_sweep reads one, on a leverage handed in."""
+    scaled = (own["raw"] * leverage).loc[start:end]
+    raw = own["raw"].loc[start:end]
+    worst = raw.idxmin()
+    after = raw.index[raw.index > worst]
+    lev_in = float(leverage.loc[worst])
+    lev_after = float(leverage.loc[after[0]]) if len(after) else None
+    lev_span = leverage.loc[start:end]
+    return {"worst_month_name": f"{worst:%Y-%m}", "raw_worst_month_return": float(raw.loc[worst]),
+            "leverage_into_worst": lev_in, "leverage_after_worst": lev_after,
+            "own_cut": None if lev_after is None else float(1 - lev_after / lev_in),
+            "worst_month_return": float(scaled.loc[worst]),
+            "return_after_worst": float((1 + scaled.loc[after]).prod() - 1),
+            "mean_leverage": float(lev_span.mean()),
+            "leverage_range": float(lev_span.max() / lev_span.min()),
+            "max_drawdown": max_drawdown(scaled), **performance(scaled)}
+
+
+def _read_run(own: pd.DataFrame, leverage: pd.Series, run_idx: list, after) -> dict:
+    """A run of losses and the month after, read the way loss_run_sweep
+    reads it: leverage into each month, the cut after it, what the cuts
+    saved over the run against holding the first month's leverage, and
+    what they gave back in the month after."""
+    months = run_idx + [after]
+    scaled = own["raw"] * leverage
+    path = []
+    for m in months:
+        nxt = own.index[own.index > m][0]
+        path.append({"month": f"{m:%Y-%m}", "raw": float(own.loc[m, "raw"]),
+                     "leverage_into": float(leverage.loc[m]), "scaled": float(scaled.loc[m]),
+                     "cut_after": float(1 - leverage.loc[nxt] / leverage.loc[m])})
+    lev_first, lev_after = float(leverage.loc[months[0]]), float(leverage.loc[after])
+    raw_run, scaled_run = own.loc[run_idx, "raw"], scaled.loc[run_idx]
+    saved = float(scaled_run.sum() - lev_first * raw_run.sum())
+    given_back = float((lev_first - lev_after) * own.loc[after, "raw"])
+    return {"path": path, "leverage_into_first": lev_first, "leverage_into_after": lev_after,
+            "leverage_into_each": [p["leverage_into"] for p in path],
+            "cuts_after_each_loss": [p["cut_after"] for p in path[:-1]],
+            "run_scaled_sum": float(scaled_run.sum()), "saved_over_run": saved,
+            "given_back_after": given_back, "net_of_cutting": saved - given_back,
+            "scaled_after": float(scaled.loc[after])}
+
+
+def second_loss_sweep(volcarry: pd.Series, spans=SECOND_LOSS_SPANS, run=LOSS_RUN,
+                      windows=SECOND_LOSS_WINDOWS, estimators: dict | None = None,
+                      losses: int = SECOND_LOSS, cap: float = KEPT_MEAN[0][2],
+                      target: float = KEPT_MEAN[0][1]) -> dict:
+    """Section 26 found the cut never saves the month that causes it - the
+    first loss sets the estimate and the cut is made before the second
+    loss arrives - and closed on the rule none of these sections had run:
+    a cut that waits for the second loss, "which in 2008 would have saved
+    November and cost December, and in 2025 and 2020 would have cut
+    nothing." This runs it. The rule is wait_for_second_loss: every
+    estimator's leverage as before, but a cut only passes when the two
+    months before it were both losses on the raw tape, and is otherwise
+    refused and last month's leverage held; a re-lever always passes. The
+    gate is on the sign of the month, so it is one gate for all six rows
+    of section 26, and the gated arm of each row sits beside the sized
+    one. The 6- and 12-month frames, as in section 26, through 2008 read
+    month by month, and 2020, 2022 and the holdout read the way section
+    25 read them. The sleeve alone throughout.
+
+    Written before it ran:
+
+    1. In 2008 the gate refuses the cut after September on every row at
+       both frames - October is taken at September's leverage, the cut
+       after September is zero to the digit - and lets the cut into
+       November through, so the leverage into November and December is
+       the ungated row's to the digit. What it saves is the November leg
+       alone, positive and under the ungated row's at every cell, and the
+       net of cutting is more negative than the ungated row's at every
+       cell: section 26's "saves November and costs December" holds, and
+       waiting is worse than not waiting by what October would have
+       saved.
+    2. So no gated row beats the raw 2008 Sharpe of +0.35 at either
+       frame, and every gated row is below its own ungated row, the
+       sample std at 6 months included, because the gate's October is the
+       ungated row's October with the cut put back.
+    3. Section 26's sentence, taken at its word: the gate does not open
+       after March 2020 or April 2025, each a loss after a gain, so the
+       cut after each is refused on every row at both frames, the sleeve
+       runs the recovery at the leverage it took into the loss, and its
+       Sharpe over the span is within 0.10 of the raw - +0.98 in 2020,
+       +1.29 on the holdout - and above the ungated row's at every cell.
+    4. Two losses in a row are rare on a tape with an 80% hit rate: the
+       gate opens into fewer than 10% of the months it can see, and the
+       month it opens into is a loss in no more than a third of them, so
+       the gate is a sign and not a forecast. 2022 has no two losses in a
+       row, so the gated row's 2022 is the ungated's with every cut
+       refused - mean leverage at or above the ungated's at every cell
+       and a Sharpe within 0.10 of the raw +1.09.
+    """
+    estimators = loss_run_estimators() if estimators is None else estimators
+    full = volcarry.copy()
+    full.index = full.index.to_period("M").to_timestamp("M")
+    run_idx = [pd.Period(m, "M").to_timestamp("M") for m in run]
+    after = full.index[full.index > run_idx[-1]][0]
+    run_label = spans[0][0]
+    if not all(m in full.loc[spans[0][1]:spans[0][2]].index for m in run_idx):
+        raise ValueError(f"the run {run} is read inside the first span, {run_label}")
+    out = {"losses": losses, "cap": cap, "target": target, "run": list(run), "after": f"{after:%Y-%m}",
+           "run_span": run_label, "gate": gate_on_tape(full, losses), "spans": {}}
+    for label, start, end in spans:
+        start = HOLDOUT_FROM if start is None else start
+        raw_span = full.loc[start:end]
+        out["spans"][label] = {"from": start, "to": end,
+                               "raw": {**performance(raw_span), "max_drawdown": max_drawdown(raw_span),
+                                       "months": int(len(raw_span)), "first": f"{raw_span.index[0]:%Y-%m}",
+                                       "last": f"{raw_span.index[-1]:%Y-%m}",
+                                       "worst_month_name": f"{raw_span.idxmin():%Y-%m}"},
+                               "windows": {str(w): {} for w in windows}}
+    for window in windows:
+        for name, (est, kwargs) in estimators.items():
+            own = frames(volcarry, target=target, volcarry_window=window, estimator=est,
+                         estimator_kwargs=kwargs or None)["volcarry"]
+            if own.index[0] > run_idx[0]:
+                raise ValueError(f"the {window}-month frame starts {own.index[0]:%Y-%m}, after the run")
+            sized = own["leverage"].clip(upper=cap)
+            gate = wait_for_second_loss(full, sized, losses)
+            arms = {"sized": sized, "gated": gate["leverage"]}
+            for label, start, end in spans:
+                start = HOLDOUT_FROM if start is None else start
+                cell = {"estimator": est, "estimator_kwargs": dict(kwargs)}
+                for arm, lev in arms.items():
+                    cell[arm] = _read_span(own, lev, start, end)
+                    if label == run_label:
+                        cell[arm].update(_read_run(own, lev, run_idx, after))
+                if label == run_label:
+                    # how much higher the gate went into the first loss than
+                    # the estimator did (the refused cuts before the run), and
+                    # what taking the second loss at the first loss's leverage
+                    # cost against the estimator's own cut
+                    s_path, g_path = cell["sized"]["leverage_into_each"], cell["gated"]["leverage_into_each"]
+                    cell["gated_over_sized_into_first"] = g_path[0] / s_path[0]
+                    cell["second_loss_at_held_leverage_cost"] = float((g_path[1] - s_path[1]) * own.loc[run_idx[1], "raw"])
+                g = gate.loc[start:end]
+                cell["gate_opens"] = int(g["open"].sum())
+                cell["cuts_refused"] = int(g["refused"].sum())
+                cell["months_held_above_estimator"] = int((g["leverage"] > sized.loc[start:end] * (1 + 1e-12)).sum())
+                cell["gated_over_sized_mean_leverage"] = cell["gated"]["mean_leverage"] / cell["sized"]["mean_leverage"]
+                cell["cut_after_worst_refused"] = bool(cell["gated"]["leverage_after_worst"] is not None
+                                                       and abs(cell["gated"]["leverage_after_worst"]
+                                                               - cell["gated"]["leverage_into_worst"]) < 1e-12)
+                out["spans"][label]["windows"][str(window)][name] = cell
+                # the gate is the same for every row, so the months it opened
+                # into are written once per span
+                out["spans"][label]["gate_open_months"] = [f"{t:%Y-%m}" for t in g.index[g["open"]]]
+    return out
+
+
+def levels_book_study(volcarry: pd.Series, seed: int = LEVEL_SEED_MONTHS, target: float = KEPT_MEAN[0][1],
+                      cap: float = KEPT_MEAN[0][2], holdout_from: str = HOLDOUT_FROM,
+                      shipped_cap: float = LEVERAGE_CAP, window: int = VOL_WINDOW_MONTHS,
+                      beta_window: int = BETA_WINDOW_MONTHS) -> dict:
+    """Section 26 set the vol sleeve's level on the rms of its first 36
+    months, 2.67x, and found it delivered half the target; it put half the
+    shortfall on December 2008 and half on the estimator - the level is
+    set on the rms and the vol it delivers is the std - and closed on two
+    things: the same level set on the std, and what 1/N does on three
+    sleeves each at a level set on its own first 36 months. This runs
+    both. The vol sleeve's std level runs beside the rms level from
+    January 2010 as section 26's table did; then every sleeve the
+    allocator holds - the pairs book from February 2021, the hedged
+    momentum sleeve from February 2017, the vol sleeve from January 2007
+    - gets a level from its own first `seed` months, rms and std, and the
+    1/N book at those levels is scored from the first month all three
+    levels exist and on the holdout, by the numbers that see a level: vol
+    and drawdown. Beside it: the sleeves unsized, and section 19's book,
+    the shipped sizing (trailing std, the sleeve's daily vol for the pairs
+    book) at its 5x cap and at this section's 10x.
+
+    Written before it ran:
+
+    5. The seed's sample std is within 5% of its rms - the seed holds 2008
+       and its Sharpe is under 1, so its mean is under a tenth of its mean
+       square - so the std-set level is 2.67x to 2.80x, delivers under
+       0.55 of the target on the seen span, and its drawdown is within
+       half a point of the rms level's -9.6%. Section 26's "would deliver
+       more of it" is true by under half a point of vol: the shortfall is
+       the seed, not the estimator.
+    6. The momentum sleeve's level is under 1x - section 24 runs it at
+       0.55x on a 36-month std - and the pairs book's asks for more than
+       the 10x cap, so its row is the cap. Both sleeves' std levels are
+       within 5% of their rms levels, a Sharpe-0.3 sleeve keeping s^2/12
+       of its mean square in its mean. The 1/N book at the rms levels
+       delivers under 7% on the holdout, under the vol sleeve alone at its
+       level (7.8%), and the std-level book is within half a point of it.
+    7. Against section 19's book on the holdout: the levels book's Sharpe
+       is below the shipped 1/N's +1.34, because the shipped book held the
+       vol sleeve at its 5x cap in every holdout month and the levels book
+       holds it at 2.67x, and the vol sleeve was the only one of the three
+       above a Sharpe of 0.4; its drawdown is within a point of the
+       shipped book's and its vol within a point and a half of the shipped
+       6.0%.
+    """
+    market = market_monthly()
+    xsmom = beta_hedged(xsmom_monthly(), market, beta_window)["hedged"].rename("xsmom")
+    statarb = statarb_monthly()
+    statarb.index = statarb.index.to_period("M").to_timestamp("M")
+    full = volcarry.copy()
+    full.index = full.index.to_period("M").to_timestamp("M")
+    raws = {"statarb": statarb, "volcarry": full, "xsmom": xsmom}
+    sleeves = {}
+    for name, r in raws.items():
+        head = r.iloc[:seed]
+        sleeves[name] = {"first": f"{r.index[0]:%Y-%m}", "seed_first": f"{head.index[0]:%Y-%m}",
+                         "seed_last": f"{head.index[-1]:%Y-%m}", "level_from": f"{r.index[seed]:%Y-%m}",
+                         "seed_rms": float(np.sqrt((head ** 2).mean()) * np.sqrt(MONTHS_PER_YEAR)),
+                         "seed_std": float(head.std(ddof=1) * np.sqrt(MONTHS_PER_YEAR)),
+                         "seed_mean_share_of_mean_square": float(head.mean() ** 2 / (head ** 2).mean()),
+                         "seed_sharpe": performance(head)["sharpe"],
+                         "rms_level_asked": level_from_first_months(r, seed, target),
+                         "rms_level": level_from_first_months(r, seed, target, cap),
+                         "std_level_asked": level_from_first_months_std(r, seed, target),
+                         "std_level": level_from_first_months_std(r, seed, target, cap)}
+        sleeves[name]["cap_binds"] = bool(sleeves[name]["rms_level_asked"] > cap)
+        sleeves[name]["std_over_rms_level"] = sleeves[name]["std_level"] / sleeves[name]["rms_level"]
+    since = max(r.index[seed] for r in raws.values())
+    shipped = frames(volcarry, target=target, window=window, beta_window=beta_window)
+    raw_panel = pd.DataFrame(raws).dropna()
+    books = {"unsized": raw_panel,
+             f"shipped sizing at {shipped_cap:g}x": capped_panel(shipped, shipped_cap),
+             f"shipped sizing at {cap:g}x": capped_panel(shipped, cap),
+             f"first {seed} rms levels": raw_panel * pd.Series({n: s["rms_level"] for n, s in sleeves.items()}),
+             f"first {seed} std levels": raw_panel * pd.Series({n: s["std_level"] for n, s in sleeves.items()})}
+    spans = {"since levels": (since, None), "holdout": (holdout_from, None)}
+    out = {"seed_months": seed, "target": target, "cap": cap, "shipped_cap": shipped_cap,
+           "since": f"{since:%Y-%m}", "holdout_from": holdout_from, "sleeves": sleeves,
+           "books": {}, "vol_sleeve_levels": {}}
+    for name, panel in books.items():
+        ew = panel.mean(axis=1)
+        row = {"spans": {}}
+        for span, (a, b) in spans.items():
+            part = ew.loc[a:b]
+            row["spans"][span] = {**performance(part), "max_drawdown": max_drawdown(part),
+                                  "months": int(len(part)), "first": f"{part.index[0]:%Y-%m}",
+                                  "last": f"{part.index[-1]:%Y-%m}",
+                                  "vol_over_target": performance(part)["ann_vol"] / target,
+                                  "worst_month_name": f"{part.idxmin():%Y-%m}",
+                                  "sleeves": {c: {**performance(panel.loc[a:b, c]),
+                                                  "max_drawdown": max_drawdown(panel.loc[a:b, c])}
+                                              for c in panel.columns}}
+        out["books"][name] = row
+    # the vol sleeve alone at both levels, on section 26's three spans
+    v_since = full.index[seed]
+    raw = full.loc[v_since:]
+    v_spans = {"seen": (None, pd.Timestamp(holdout_from) - pd.offsets.Day(1)),
+               "holdout": (holdout_from, None), "all": (None, None)}
+    for name, lev in (("unsized", 1.0), (f"first {seed} rms", sleeves["volcarry"]["rms_level"]),
+                      (f"first {seed} std", sleeves["volcarry"]["std_level"])):
+        scaled = raw * lev
+        out["vol_sleeve_levels"][name] = {"level": lev, "spans": {}}
+        for span, (a, b) in v_spans.items():
+            part = scaled.loc[a:b]
+            out["vol_sleeve_levels"][name]["spans"][span] = {
+                **performance(part), "max_drawdown": max_drawdown(part), "months": int(len(part)),
+                "first": f"{part.index[0]:%Y-%m}", "last": f"{part.index[-1]:%Y-%m}",
+                "vol_over_target": performance(part)["ann_vol"] / target}
+    return out
+
+
+def second_loss_verdicts(sweep: dict, book: dict, saved: dict | None = None) -> dict:
+    """The seven predictions. `saved` is the results file, if it has
+    sections 19 and 26, so the ungated 2008 rows, the shipped book's
+    holdout and the rms level can be checked against the ones written
+    down."""
+    spans = sweep["spans"]
+    run_label = sweep["run_span"]
+    windows = sorted(int(w) for w in spans[run_label]["windows"])
+    ests = list(spans[run_label]["windows"][str(windows[0])])
+    sizing = [e for e in ests if e != "month_flat"]
+
+    def cell(span, w, est):
+        return spans[span]["windows"][str(w)][est]
+
+    def close(a, b, tol=1e-9):
+        return a is not None and b is not None and abs(a - b) < tol
+
+    raw08 = spans[run_label]["raw"]["sharpe"]
+    seed = book["seed_months"]
+    sleeves = book["sleeves"]
+    books = book["books"]
+    shipped_name = f"shipped sizing at {book['shipped_cap']:g}x"
+    rms_name, std_name = f"first {seed} rms levels", f"first {seed} std levels"
+    vol_rows = book["vol_sleeve_levels"]
+    # what the file already has, given back
+    reproduced = None
+    if saved is not None:
+        checks = {}
+        if "loss_run_sweep" in saved:
+            checks["section_26_2008_rows"] = all(
+                close(cell(run_label, w, e)["sized"][k], saved["loss_run_sweep"]["windows"][str(w)][e][k])
+                for w in windows for e in ests
+                for k in ("leverage_into_first", "saved_over_run", "given_back_after", "net_of_cutting", "sharpe"))
+        if "lookbacks" in saved:
+            lb = saved["lookbacks"][next(iter(saved["lookbacks"]))]["holdout"]["schemes"]["equal weight"]
+            checks["section_19_equal_weight_holdout"] = close(books[shipped_name]["spans"]["holdout"]["sharpe"], lb["sharpe"]) \
+                and close(books[shipped_name]["spans"]["holdout"]["ann_vol"], lb["ann_vol"])
+        if "honest_level" in saved:
+            checks["section_26_level"] = close(sleeves["volcarry"]["rms_level"], saved["honest_level"]["level_first"])
+        reproduced = checks or None
+    gate = sweep["gate"]
+    v = {"windows": windows, "estimators": ests, "losses": sweep["losses"], "run": sweep["run"], "after": sweep["after"],
+         "reproduced": reproduced,
+         "raw": {span: spans[span]["raw"] for span in spans},
+         "sharpe": {span: {w: {e: {arm: cell(span, w, e)[arm]["sharpe"] for arm in ("sized", "gated")}
+                               for e in ests} for w in windows} for span in spans},
+         "run_table": {w: {e: {arm: {k: cell(run_label, w, e)[arm][k] for k in
+                                     ("leverage_into_each", "cuts_after_each_loss", "saved_over_run",
+                                      "given_back_after", "net_of_cutting", "sharpe", "max_drawdown")}
+                               for arm in ("sized", "gated")} for e in ests} for w in windows},
+         "gate_opens": {span: {w: {e: cell(span, w, e)["gate_opens"] for e in ests} for w in windows} for span in spans},
+         "gate_open_months": {span: spans[span]["gate_open_months"] for span in spans},
+         "cuts_refused": {span: {w: {e: cell(span, w, e)["cuts_refused"] for e in ests} for w in windows} for span in spans},
+         "months_held_above_estimator": {span: {w: {e: cell(span, w, e)["months_held_above_estimator"] for e in ests}
+                                               for w in windows} for span in spans},
+         "gated_over_sized_into_first": {w: {e: cell(run_label, w, e)["gated_over_sized_into_first"] for e in ests} for w in windows},
+         "second_loss_at_held_leverage_cost": {w: {e: cell(run_label, w, e)["second_loss_at_held_leverage_cost"] for e in ests}
+                                               for w in windows},
+         # 1. 2008: October at September's leverage, then the ungated row's November and December
+         "cut_after_first_loss_is_zero": all(abs(cell(run_label, w, e)["gated"]["cuts_after_each_loss"][0]) < 1e-12
+                                             for w in windows for e in ests),
+         "november_and_december_are_the_ungated_rows": all(
+             close(cell(run_label, w, e)["gated"]["leverage_into_each"][i], cell(run_label, w, e)["sized"]["leverage_into_each"][i])
+             for w in windows for e in ests for i in (2, 3)),
+         "gated_saves_less_everywhere": all(cell(run_label, w, e)["gated"]["saved_over_run"]
+                                            < cell(run_label, w, e)["sized"]["saved_over_run"] for w in windows for e in sizing),
+         "gated_saved_positive_everywhere": all(cell(run_label, w, e)["gated"]["saved_over_run"] > 0 for w in windows for e in sizing),
+         "gated_net_below_ungated_everywhere": all(cell(run_label, w, e)["gated"]["net_of_cutting"]
+                                                   < cell(run_label, w, e)["sized"]["net_of_cutting"] for w in windows for e in sizing),
+         "gated_net_negative_everywhere": all(cell(run_label, w, e)["gated"]["net_of_cutting"] < 0 for w in windows for e in sizing),
+         # 2. the raw year is still the best year
+         "raw_2008_sharpe": raw08,
+         "no_gated_row_above_raw_2008": all(cell(run_label, w, e)["gated"]["sharpe"] < raw08 for w in windows for e in sizing),
+         "gated_below_sized_2008_everywhere": all(cell(run_label, w, e)["gated"]["sharpe"] < cell(run_label, w, e)["sized"]["sharpe"]
+                                                  for w in windows for e in sizing),
+         "best_gated_2008": max(((w, e, cell(run_label, w, e)["gated"]["sharpe"]) for w in windows for e in sizing), key=lambda t: t[2]),
+         # 4. how often the gate opens
+         "gate_opens_share": gate["share_open"], "gate_opens_count": gate["opens"], "gate_months_seen": gate["months_seen"],
+         "gate_opens_under_ten_percent": bool(gate["share_open"] < 0.10),
+         "loss_share_after_open": gate["loss_share_after"], "base_loss_share": gate["base_loss_share"],
+         "loss_share_after_open_at_most_a_third": bool(gate["loss_share_after"] is not None and gate["loss_share_after"] <= 1 / 3),
+         "losses_after_open": gate["losses_after"], "mean_after_open": gate["mean_after"], "mean_month": gate["mean_month"],
+         # 5. the std level on the vol sleeve
+         "vol_sleeve_std_over_rms_level": sleeves["volcarry"]["std_over_rms_level"],
+         "vol_sleeve_std_level_within_five_percent_above": bool(1.0 <= sleeves["volcarry"]["std_over_rms_level"] <= 1.05),
+         "vol_sleeve_seed_mean_share": sleeves["volcarry"]["seed_mean_share_of_mean_square"],
+         "vol_sleeve_seed_sharpe": sleeves["volcarry"]["seed_sharpe"],
+         "vol_sleeve_levels": {name: {"level": r["level"],
+                                      **{span: {k: r["spans"][span][k] for k in ("ann_vol", "vol_over_target", "max_drawdown", "sharpe", "ann_return")}
+                                         for span in r["spans"]}} for name, r in vol_rows.items()},
+         "std_level_seen_vol_under_0.55": bool(vol_rows[f"first {seed} std"]["spans"]["seen"]["vol_over_target"] < 0.55),
+         "std_level_drawdown_within_half_point": bool(abs(vol_rows[f"first {seed} std"]["spans"]["seen"]["max_drawdown"]
+                                                          - vol_rows[f"first {seed} rms"]["spans"]["seen"]["max_drawdown"]) < 0.005),
+         "std_level_vol_gain_seen": vol_rows[f"first {seed} std"]["spans"]["seen"]["ann_vol"] - vol_rows[f"first {seed} rms"]["spans"]["seen"]["ann_vol"],
+         # 6. the three levels and the 1/N book
+         "levels": {n: {k: s[k] for k in ("first", "seed_first", "seed_last", "level_from", "seed_rms", "seed_std", "seed_sharpe",
+                                          "seed_mean_share_of_mean_square", "rms_level_asked", "rms_level", "std_level_asked",
+                                          "std_level", "cap_binds", "std_over_rms_level")} for n, s in sleeves.items()},
+         "momentum_level_under_one": bool(sleeves["xsmom"]["rms_level"] < 1.0),
+         "pairs_level_is_the_cap": sleeves["statarb"]["cap_binds"],
+         "std_levels_within_five_percent": {n: bool(abs(s["std_over_rms_level"] - 1) < 0.05) for n, s in sleeves.items()},
+         "books": {name: {span: {k: r["spans"][span][k] for k in ("ann_return", "ann_vol", "vol_over_target", "sharpe",
+                                                                  "max_drawdown", "worst_month", "worst_month_name", "months")}
+                          for span in r["spans"]} for name, r in books.items()},
+         "book_sleeve_vol": {name: {span: {c: r["spans"][span]["sleeves"][c]["ann_vol"] for c in r["spans"][span]["sleeves"]}
+                                    for span in r["spans"]} for name, r in books.items()},
+         "rms_book_holdout_vol_under_seven": bool(books[rms_name]["spans"]["holdout"]["ann_vol"] < 0.07),
+         "rms_book_holdout_vol_under_vol_sleeve_at_level": bool(books[rms_name]["spans"]["holdout"]["ann_vol"]
+                                                               < vol_rows[f"first {seed} rms"]["spans"]["holdout"]["ann_vol"]),
+         "std_book_within_half_point_of_rms_book": bool(abs(books[std_name]["spans"]["holdout"]["ann_vol"]
+                                                            - books[rms_name]["spans"]["holdout"]["ann_vol"]) < 0.005),
+         # 7. against the shipped book
+         "rms_book_sharpe_below_shipped": bool(books[rms_name]["spans"]["holdout"]["sharpe"] < books[shipped_name]["spans"]["holdout"]["sharpe"]),
+         "rms_book_drawdown_within_a_point_of_shipped": bool(abs(books[rms_name]["spans"]["holdout"]["max_drawdown"]
+                                                                 - books[shipped_name]["spans"]["holdout"]["max_drawdown"]) < 0.01),
+         "rms_book_vol_within_point_and_half_of_shipped": bool(abs(books[rms_name]["spans"]["holdout"]["ann_vol"]
+                                                                   - books[shipped_name]["spans"]["holdout"]["ann_vol"]) < 0.015)}
+    # 3. section 26's sentence for 2020 and the holdout, and 4's second half for 2022
+    for span in spans:
+        if span == run_label:
+            continue
+        raw_s = spans[span]["raw"]["sharpe"]
+        key = span.replace(" ", "_")
+        v[f"{key}_cut_after_worst_refused_everywhere"] = all(cell(span, w, e)["cut_after_worst_refused"] for w in windows for e in ests)
+        v[f"{key}_gate_never_opens"] = all(cell(span, w, e)["gate_opens"] == 0 for w in windows for e in ests)
+        v[f"{key}_gated_within_tenth_of_raw_everywhere"] = all(abs(cell(span, w, e)["gated"]["sharpe"] - raw_s) < 0.10
+                                                               for w in windows for e in sizing)
+        v[f"{key}_gated_above_sized_everywhere"] = all(cell(span, w, e)["gated"]["sharpe"] > cell(span, w, e)["sized"]["sharpe"]
+                                                       for w in windows for e in sizing)
+        v[f"{key}_gated_mean_leverage_at_or_above_sized_everywhere"] = all(
+            cell(span, w, e)["gated_over_sized_mean_leverage"] >= 1 - 1e-12 for w in windows for e in ests)
+    return v
+
+
+def print_second_loss(sweep: dict, book: dict, v: dict) -> None:
+    run_label = sweep["run_span"]
+    print(f"\nA CUT THAT WAITS FOR THE SECOND LOSS   the sleeve alone at {sweep['target']:.0%} / {sweep['cap']:.0f}x; a cut passes "
+          f"only after {sweep['losses']} losses in a row on the raw tape, a re-lever always passes")
+    g = sweep["gate"]
+    print(f"   the gate on the tape: open into {g['opens']} of {g['months_seen']} months ({g['share_open']:.1%}); the month it "
+          f"opened into was a loss {g['loss_share_after']:.0%} of the time against {g['base_loss_share']:.0%} for any month; "
+          f"mean {g['mean_after']:+.2%} against {g['mean_month']:+.2%}")
+    print("   open into: " + ", ".join(f"{m} {r:+.2%}" for m, r in zip(g["open_months"], g["into_returns"])))
+    if v["reproduced"] is not None:
+        print("   given back from the file: " + ", ".join(f"{k} {'yes' if ok else 'NO'}" for k, ok in v["reproduced"].items()))
+    for w in v["windows"]:
+        raw = v["raw"][run_label]
+        print(f"\n   {run_label} at the {w}-month frame, raw Sharpe {raw['sharpe']:+.2f}: leverage into each month, the cut after it, "
+              "what the cuts saved and gave back; sized then gated")
+        print(f"{'row':>12} {'arm':>6} " + " ".join(f"{m:>7} {'cut':>4}" for m in sweep["run"] + [sweep["after"]])
+              + f" {'saved':>7} {'back':>7} {'net':>7} {'Sharpe':>7} {'maxDD':>7}")
+        for e in v["estimators"]:
+            c = sweep["spans"][run_label]["windows"][str(w)][e]
+            for arm in ("sized", "gated"):
+                r = c[arm]
+                print(f"{e if arm == 'sized' else '':>12} {arm:>6} " + " ".join(
+                    f"{p['leverage_into']:>6.2f}x {p['cut_after']:>4.0%}" for p in r["path"])
+                      + f" {r['saved_over_run']:>+7.1%} {r['given_back_after']:>+7.1%} {r['net_of_cutting']:>+7.1%} "
+                      f"{r['sharpe']:>+7.2f} {r['max_drawdown']:>7.1%}"
+                      + ("" if arm == "sized" else f"   into Sep {c['gated_over_sized_into_first']:.2f}x the sized, "
+                                                   f"Oct at held {c['second_loss_at_held_leverage_cost']:+.1%}"))
+    for span in sweep["spans"]:
+        if span == run_label:
+            continue
+        raw = v["raw"][span]
+        print(f"\n   {span}: {raw['first']} to {raw['last']}, raw Sharpe {raw['sharpe']:+.2f}, worst {raw['worst_month_name']} "
+              f"at {raw['worst_month']:+.2%}; gate open into: {', '.join(v['gate_open_months'][span]) or 'no month'}")
+        print(f"{'window':>7} {'row':>12} " + " ".join(f"{arm + ' in':>9} {'cut':>5} {'Sh':>6} {'mean':>5} {'DD':>6}" for arm in ("sized", "gated"))
+              + f" {'refused':>7}")
+        for w in v["windows"]:
+            for e in v["estimators"]:
+                c = sweep["spans"][span]["windows"][str(w)][e]
+                print(f"{w:>5}mo {e:>12} " + " ".join(
+                    f"{c[arm]['leverage_into_worst']:>8.2f}x "
+                    + (f"{c[arm]['own_cut']:>5.0%}" if c[arm]["own_cut"] is not None else f"{'-':>5}")
+                    + f" {c[arm]['sharpe']:>+6.2f} {c[arm]['mean_leverage']:>5.2f} {c[arm]['max_drawdown']:>6.1%}"
+                    for arm in ("sized", "gated")) + f" {c['cuts_refused']:>7}")
+    s = book["sleeves"]
+    print(f"\nTHREE SLEEVES AT THEIR OWN FIRST-{book['seed_months']} LEVELS   {book['target']:.0%} over the seed's rms or std, "
+          f"capped at {book['cap']:.0f}x")
+    print(f"{'sleeve':>9} {'seed':>17} {'rms':>6} {'std':>6} {'mean^2/ms':>9} {'Sharpe':>7} {'rms lvl':>8} {'std lvl':>8} {'run':>12}")
+    for n, r in s.items():
+        print(f"{n:>9} {r['seed_first']}..{r['seed_last']} {r['seed_rms']:>6.1%} {r['seed_std']:>6.1%} "
+              f"{r['seed_mean_share_of_mean_square']:>9.1%} {r['seed_sharpe']:>+7.2f} {r['rms_level_asked']:>7.2f}x "
+              f"{r['std_level_asked']:>7.2f}x {r['rms_level']:>5.2f}/{r['std_level']:<5.2f}x")
+    for span in ("seen", "holdout", "all"):
+        first = next(iter(book["vol_sleeve_levels"].values()))["spans"][span]
+        print(f"\n   the vol sleeve alone, {span}: {first['first']} to {first['last']}, {first['months']} months")
+        print(f"{'row':>14} {'level':>6} {'ann ret':>8} {'vol':>7} {'vol/tgt':>8} {'Sharpe':>7} {'worst':>7} {'maxDD':>7}")
+        for name, r in book["vol_sleeve_levels"].items():
+            p = r["spans"][span]
+            print(f"{name:>14} {r['level']:>5.2f}x {p['ann_return']:>+8.1%} {p['ann_vol']:>7.1%} {p['vol_over_target']:>8.2f} "
+                  f"{p['sharpe']:>+7.2f} {p['worst_month']:>+7.1%} {p['max_drawdown']:>7.1%}")
+    for span in ("since levels", "holdout"):
+        first = next(iter(book["books"].values()))["spans"][span]
+        print(f"\n   1/N on the three sleeves, {span}: {first['first']} to {first['last']}, {first['months']} months")
+        print(f"{'book':>24} {'ann ret':>8} {'vol':>7} {'vol/tgt':>8} {'Sharpe':>7} {'worst':>7} {'maxDD':>7}   sleeve vols")
+        for name, r in book["books"].items():
+            p = r["spans"][span]
+            print(f"{name:>24} {p['ann_return']:>+8.1%} {p['ann_vol']:>7.1%} {p['vol_over_target']:>8.2f} {p['sharpe']:>+7.2f} "
+                  f"{p['worst_month']:>+7.1%} {p['max_drawdown']:>7.1%}   "
+                  + " ".join(f"{c} {q['ann_vol']:.1%}" for c, q in p["sleeves"].items()))
+    print("\n   the predictions:")
+    print(f"   1. cut after September zero: {v['cut_after_first_loss_is_zero']}; November and December the ungated row's: "
+          f"{v['november_and_december_are_the_ungated_rows']}; gated saves less: {v['gated_saves_less_everywhere']}, saves > 0: "
+          f"{v['gated_saved_positive_everywhere']}; net below the ungated: {v['gated_net_below_ungated_everywhere']}, net < 0: "
+          f"{v['gated_net_negative_everywhere']}")
+    b = v["best_gated_2008"]
+    print(f"   2. no gated row above the raw {v['raw_2008_sharpe']:+.2f}: {v['no_gated_row_above_raw_2008']} (best {b[1]} at {b[0]}mo, "
+          f"{b[2]:+.2f}); every gated row below its sized row: {v['gated_below_sized_2008_everywhere']}")
+    for key, label in (("2020", "2020"), ("2025_holdout", "holdout")):
+        print(f"   3. {label}: gate never opens: {v[f'{key}_gate_never_opens']}, cut after the worst month refused everywhere: "
+              f"{v[f'{key}_cut_after_worst_refused_everywhere']}, gated within 0.10 of raw: "
+              f"{v[f'{key}_gated_within_tenth_of_raw_everywhere']}, above the sized row: {v[f'{key}_gated_above_sized_everywhere']}")
+    print(f"   4. gate opens into {v['gate_opens_share']:.1%} of months, under 10%: {v['gate_opens_under_ten_percent']}; a loss follows "
+          f"{v['loss_share_after_open']:.0%} of the time, at most a third: {v['loss_share_after_open_at_most_a_third']}; 2022: gate never "
+          f"opens: {v['2022_gate_never_opens']}, mean leverage at or above the sized: "
+          f"{v['2022_gated_mean_leverage_at_or_above_sized_everywhere']}, within 0.10 of raw: {v['2022_gated_within_tenth_of_raw_everywhere']}")
+    print(f"   5. std level over rms level {v['vol_sleeve_std_over_rms_level']:.3f}, within 5% above: "
+          f"{v['vol_sleeve_std_level_within_five_percent_above']} (seed mean^2/ms {v['vol_sleeve_seed_mean_share']:.1%}, seed Sharpe "
+          f"{v['vol_sleeve_seed_sharpe']:+.2f}); seen vol under 0.55 of target: {v['std_level_seen_vol_under_0.55']}; drawdown within "
+          f"half a point: {v['std_level_drawdown_within_half_point']} (vol gained {v['std_level_vol_gain_seen']:+.2%})")
+    print(f"   6. momentum level under 1x: {v['momentum_level_under_one']}, pairs level is the cap: {v['pairs_level_is_the_cap']}; std "
+          f"levels within 5%: {v['std_levels_within_five_percent']}; rms book holdout vol under 7%: {v['rms_book_holdout_vol_under_seven']}, "
+          f"under the vol sleeve at its level: {v['rms_book_holdout_vol_under_vol_sleeve_at_level']}; std book within half a point: "
+          f"{v['std_book_within_half_point_of_rms_book']}")
+    print(f"   7. rms book Sharpe below the shipped book's: {v['rms_book_sharpe_below_shipped']}; drawdown within a point: "
+          f"{v['rms_book_drawdown_within_a_point_of_shipped']}; vol within a point and a half: {v['rms_book_vol_within_point_and_half_of_shipped']}")
+
+
 # ---------- reporting ----------
 
 def print_holdout(study: dict) -> None:
@@ -2015,6 +2540,7 @@ def main() -> None:
     study.update(age_section(study))
     study.update(month_section(study))
     study.update(loss_run_section(study))
+    study.update(second_loss_section(study))
     os.makedirs("results", exist_ok=True)
     with open(OUT, "w") as fh:
         json.dump(study, fh, indent=1, default=float)
@@ -2054,6 +2580,28 @@ def loss_run_section(study: dict | None = None) -> dict:
     verdicts = loss_run_verdicts(run, level, study)
     print_loss_run(run, level, verdicts)
     return {"loss_run_sweep": run, "honest_level": level, "loss_run_verdicts": verdicts}
+
+
+def second_loss_section(study: dict | None = None) -> dict:
+    volcarry = volcarry_extended()
+    # the spans are read here rather than from SECOND_LOSS_SPANS so that a
+    # test which moves section 26's run moves this section's with it
+    sweep = second_loss_sweep(volcarry, (LOSS_RUN_SPAN,) + STRESS_SPANS, LOSS_RUN, SECOND_LOSS_WINDOWS,
+                              loss_run_estimators(), SECOND_LOSS, KEPT_MEAN[0][2], KEPT_MEAN[0][1])
+    book = levels_book_study(volcarry, LEVEL_SEED_MONTHS, KEPT_MEAN[0][1], KEPT_MEAN[0][2], HOLDOUT_FROM)
+    verdicts = second_loss_verdicts(sweep, book, study)
+    print_second_loss(sweep, book, verdicts)
+    return {"second_loss_sweep": sweep, "levels_book": book, "second_loss_verdicts": verdicts}
+
+
+def main_second_loss_only() -> None:
+    """Section 27 on its own, beside sections 19-26."""
+    with open(OUT) as fh:
+        study = json.load(fh)
+    study.update(second_loss_section(study))
+    with open(OUT, "w") as fh:
+        json.dump(study, fh, indent=1, default=float)
+    print(f"\nwrote {OUT}")
 
 
 def main_loss_run_only() -> None:
@@ -2100,7 +2648,9 @@ def main_estimator_only() -> None:
 
 if __name__ == "__main__":
     import sys
-    if "--stress-2008" in sys.argv[1:]:
+    if "--second-loss" in sys.argv[1:]:
+        main_second_loss_only()
+    elif "--stress-2008" in sys.argv[1:]:
         main_loss_run_only()
     elif "--month" in sys.argv[1:]:
         main_month_only()

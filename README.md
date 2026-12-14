@@ -271,17 +271,39 @@ constant has none of its own, and delivers 5.0% of vol against a 10%
 target, because December 2008 is a third of the seed's mean square and
 the level is set on the rms while the vol it delivers is the std.
 
+Section 27 runs the rule section 26 named — a cut that waits for the
+second loss, every other cut refused and a re-lever always passed —
+and finds it is a ratchet: between one pair of losses and the next it
+holds the highest leverage any estimate has asked for since, so a
+quiet six months in 2007 set 8.33× on the sample std and the sleeve
+carried it into September 2008, twice the sized row, and the
+estimators' September 2024 highs went into April 2025 at 6 to 10×,
+−12.7% to −21.5% in a month the sized rows lost −11.3% to −14.4%. It
+saved November 2008 and cost December, as section 26 said, and the net
+was −0.2% to −11.8% against the sized rows' −0.1% to −3.2%. The gate
+opened eleven times in nineteen years, the month after was a loss 27%
+of the time against 20% for any month, and it opened into March 2020
+because January and February were −0.11% and −0.87%. The level set on
+the std of the first 36 months is 2.89×, 8% above the rms level rather
+than 2%, because the seed's Sharpe was 1.5, and it delivers 0.4 points
+more of a target it still misses by half. And 1/N on three sleeves
+each at a level from its own first 36 months is a book sized by how
+quiet each sleeve's start was: the pairs book, at 6.3× on a seed with
+a Sharpe of −0.49, gets the most vol, the book's holdout Sharpe is
++0.81 against the shipped book's +1.34, and what the levels buy is the
+drawdown, −3.7% against −4.2%.
+
 [RESULTS.md](RESULTS.md) has the tables, the t-statistic that says in advance
 which of those two regimes you are in, and the check that matters: the overlap
 window contains no 2008 and no March 2020, which inflates the volatility sleeve's
 Sharpe by 0.55 — all of it in the risk, almost none in the return the optimizer
 actually acted on.
 
-452 tests.
+459 tests.
 
 ```bash
 pip install -r requirements.txt
-python -m pytest -q                 # 452 passed
+python -m pytest -q                 # 459 passed
 
 # all of it together
 python multi_strategy.py            # allocate across the sleeves, the headline result
@@ -290,6 +312,7 @@ python holdout.py --estimator       # the sleeve sized on a root mean square and
 python holdout.py --age             # the EWMA set by the mean age instead, and the momentum sleeve on the same estimators
 python holdout.py --month           # the EWMA set by the weight on March 2020, and the four estimators through 2020 and 2022
 python holdout.py --stress-2008     # the three losses of 2008 at the frames that reach them, and the level set on the first 36 months
+python holdout.py --second-loss     # the cut that waits for the second loss, the level set on the std, and three sleeves at their own levels
 
 # the allocator
 python run_optimization.py          # frontier, walk-forward, Black-Litterman, costs

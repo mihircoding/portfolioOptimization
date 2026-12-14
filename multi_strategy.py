@@ -1312,6 +1312,74 @@ def max_drawdown(monthly: pd.Series) -> float:
     return float((path / path.cummax() - 1.0).min())
 
 
+def level_from_first_months_std(returns: pd.Series, months: int, target: float = VOL_TARGET,
+                                cap: float | None = None) -> float:
+    """level_from_first_months on the sample std of the first `months`
+    instead of their rms - section 27's row.
+
+    Section 26 set the level on the rms, found it delivered half the
+    target, and put half the shortfall on the estimator: the level is set
+    on the rms and the vol it delivers is the std, 0.82 of the rms on a
+    Sharpe-2.4 sleeve. This is the other rule, the shipped estimator of
+    sections 11 to 22 on the seed months alone, so what it delivers is the
+    seed's std over the sleeve's std since. Same months, same target, same
+    cap, ddof = 1 as trailing_vol.
+    """
+    if len(returns) < months:
+        raise ValueError(f"{months} months asked for, {len(returns)} on the tape")
+    std = float(returns.iloc[:months].std(ddof=1)) * np.sqrt(MONTHS_PER_YEAR)
+    level = target / std
+    return float(level if cap is None else min(level, cap))
+
+
+def wait_for_second_loss(raw: pd.Series, leverage: pd.Series, losses: int = 2) -> pd.DataFrame:
+    """A sizing rule that only cuts after `losses` losing months in a row.
+
+    Section 26 found the cut never saves the month that causes it, and
+    closed on the rule it had not run: a cut that waits for the second
+    loss. This is that rule as a gate on any estimator's leverage. Month
+    by month, the estimator's leverage passes through when it is a
+    re-lever (at or above what the sleeve ran last month), or when the
+    `losses` months before this one were all losses on the raw tape; any
+    other cut is refused and the sleeve holds last month's leverage. So
+    the sleeve only ever comes down after two losses in a row, and when
+    it does it comes down to wherever the estimator already is, which by
+    then holds both losses.
+
+    The gate is on the sign of the raw month, which is on the tape before
+    any estimator reads it, so it is the same gate for every estimator
+    and the rows differ only in what the cut is when it is let through.
+    The other gate section 26 named - the estimate rising two months in a
+    row - would be a different gate for every estimator, and for a window
+    a statement about the month leaving it as much as the month coming
+    in (section 23's queue).
+
+    `raw` is the sleeve's whole tape, so the first months of a frame see
+    the months before it; `leverage` is the estimator's, already capped.
+    Returns the gated leverage beside whether the gate was open going
+    into each month and whether a cut was refused.
+    """
+    if losses < 1:
+        raise ValueError("the gate waits for at least one loss")
+    raw = raw.sort_index()
+    pos = raw.index.get_indexer(leverage.index)
+    if (pos < 0).any():
+        raise ValueError("every sized month is on the raw tape")
+    lev = leverage.to_numpy(dtype=float)
+    out = np.empty(len(lev))
+    opened = np.zeros(len(lev), dtype=bool)
+    refused = np.zeros(len(lev), dtype=bool)
+    for i, p in enumerate(pos):
+        prior = raw.iloc[max(0, p - losses):p]
+        opened[i] = len(prior) == losses and bool((prior < 0).all())
+        if i == 0 or lev[i] >= out[i - 1] or opened[i]:
+            out[i] = lev[i]
+        else:
+            out[i] = out[i - 1]
+            refused[i] = True
+    return pd.DataFrame({"leverage": out, "open": opened, "refused": refused}, index=leverage.index)
+
+
 def statarb_trailing_vol(path: str = "sleeves/statarb/results/portfolio.json",
                          window_days: int = VOL_WINDOW_DAYS) -> pd.Series:
     """The pairs book's vol from its daily P&L, stamped on the month it sizes.
