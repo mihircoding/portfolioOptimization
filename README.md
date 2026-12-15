@@ -293,6 +293,31 @@ a Sharpe of −0.49, gets the most vol, the book's holdout Sharpe is
 +0.81 against the shipped book's +1.34, and what the levels buy is the
 drawdown, −3.7% against −4.2%.
 
+Section 28 asks whether a ratchet is what every confirmation rule
+becomes, and finds it is what every refusal becomes. A gate on the
+estimate — cut only when the estimate has risen two months running —
+never opened through the three losses of 2008 on the 6-month sample
+rows, because a window's estimate does not rise twice through a run of
+same-sized losses, so the sleeve carried September's 4.08× through
+December and into a March 2009 the estimator sized at 1.39×; on the
+exponentials it refused the cut after April 2025 and every cut since.
+It opens two to five times as often as the sign gate and holds half as
+long, and that is the whole difference. A cut deferred one month
+instead of refused never holds twice, runs within 5% of the estimator
+on average, and buys the month after the first ask: May 2025 at
+April's leverage on every row, April 2020 on two rows of ten, since on
+the other eight the estimator was already cutting when March came, and
+nothing in 2008, where the month it bought was October. And the
+allocator on three constant levels: inverse vol and risk parity hand
+back the unsized mix to machine precision, because scaling a sleeve by
+L scales their weight on it by 1/L, so the levels set the gross and
+nothing else; min variance and HRP budget in dollars, a dollar of the
+pairs book at 6.3× carries forty times the variance, and the levels
+moved a third of their book from the pairs book to the vol sleeve. A
+seed of 60 or 120 months sets 2.98× and 3.64×, and because the years
+added were the sleeve's best, the std level sits 13% and 18% above the
+rms level rather than less.
+
 [RESULTS.md](RESULTS.md) has the tables, the t-statistic that says in advance
 which of those two regimes you are in, and the check that matters: the overlap
 window contains no 2008 and no March 2020, which inflates the volatility sleeve's
@@ -313,6 +338,7 @@ python holdout.py --age             # the EWMA set by the mean age instead, and 
 python holdout.py --month           # the EWMA set by the weight on March 2020, and the four estimators through 2020 and 2022
 python holdout.py --stress-2008     # the three losses of 2008 at the frames that reach them, and the level set on the first 36 months
 python holdout.py --second-loss     # the cut that waits for the second loss, the level set on the std, and three sleeves at their own levels
+python holdout.py --confirm         # the gate on the estimate and the deferred cut, the allocator on three constant levels, and the seed at 60 and 120
 
 # the allocator
 python run_optimization.py          # frontier, walk-forward, Black-Litterman, costs

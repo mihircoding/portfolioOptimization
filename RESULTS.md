@@ -3314,14 +3314,452 @@ ordinary month of the estimate — would not have opened into March
 in the rule and not the gate: a version that defers a cut by one
 month rather than refusing it, so the cut arrives a month late unless
 a gain cancels it, is the rule that would not have carried 8.33× for
-thirteen months, and this section did not run it; the levels are one
+thirteen months, and this section did not run it (section 28 runs it,
+and it carried 4.08× for one month; the gate on the estimate, the other
+wording, is run beside it and is the ratchet again); the levels are one
 seed length, 36 months, on three sleeves whose first 36 months were a
 crash, a drawdown and a quiet stretch, and a seed of 60 or 120 would
-be a different book; and the books are the sleeve levels and 1/N with
-no allocator behind them, because the allocator's question — what a
-risk-based rule does with three constants — is the one section 11
-answered when the constants were the trailing estimates, and it has
-not been asked of these.
+be a different book (section 28 sets both on the vol sleeve, 2.98× and
+3.64×; the book cannot be run, since the pairs book has 59 months); and
+the books are the sleeve levels and 1/N with no allocator behind them,
+because the allocator's question — what a risk-based rule does with
+three constants — is the one section 11 answered when the constants
+were the trailing estimates, and it has not been asked of these
+(section 28 asks it, and two of the four rules cannot see the
+constants at all).
+
+### 28. Gate the cut on the estimate and defer it a month, and find a ratchet is what every refusal becomes — the estimate gate never opened through the three losses of 2008 on the 6-month sample rows and held 4.08× into a March 2009 the estimator sized at 1.39×, while the deferral never holds twice and buys the month after the first ask, which was May 2025 at April's leverage and not April 2020; and two of the four risk-based rules cannot see a constant level at all, because scaling a sleeve scales their weight on it by the inverse, so the levels set the gross and nothing else, while min variance and HRP budget in dollars and move their mix from the pairs book to the vol sleeve
+
+Reproduce with: `python holdout.py --confirm` (written beside sections
+19–27 in the same results file, without re-running them; section 27's
+sized and sign-gated arms, its three levels and its levels book on the
+holdout, and section 26's 2.67×, are re-run and checked against the file
+to the digit)
+
+Section 27 gated the cut on the sign of the tape, found the gate is a
+ratchet — between one pair of losses and the next it holds the highest
+leverage any estimate has asked for since — and closed by asking whether
+that is what every confirmation rule becomes. It named two it had not
+run. The first is section 26's other wording of the rule, a gate on the
+estimate: a cut passes only when the estimate it was read from has risen
+two months running, which is a different gate for every row and, for a
+window, as much about the month leaving as the month arriving. The
+second is the rule section 27 said "would not have carried 8.33× for
+thirteen months": a cut deferred by a month rather than refused. The
+first month the estimator asks for a cut below what the sleeve is
+running, the sleeve holds; if it still asks the month after, the cut is
+taken at that month's ask, which by then holds the month the sleeve
+waited through; a re-lever always passes and clears whatever was
+pending. So nothing is refused twice in a row, and the month after any
+first ask is run at the leverage the sleeve took into the month that
+asked. Both run beside section 27's two arms (`confirmation_sweep`,
+`wait_for_estimate_rise`, `defer_cut`), on its six rows at its two
+frames, through 2008 month by month and 2020, 2022 and the holdout as
+before — and this time the whole frame is read too, from July 2007 or
+January 2008 to December 2025: how often each rule opens, how often it
+refuses, how many months it holds the sleeve above the estimator, by how
+much on average, by how much at most and when, and the longest hold.
+Then the two questions section 27 left beside the levels. The allocator
+proper on three constants (`levels_allocator_study`): from February
+2024, the first month all three first-36 levels exist, every scheme in
+`allocators()` is run on the sleeves unsized, on the sleeves at their rms
+levels, and on the shipped sizing at its 5× cap, at section 20's 6- and
+12-month windows, since 24 would leave nothing of a 23-month panel to
+trade; the three are scored on the months all three trade, and beside
+the scores what each rule actually held — the weight on each sleeve
+times the sleeve's level is the exposure to the raw sleeve, and the
+exposures are compared month by month with the weights the same rule put
+on the sleeves unsized, with the shrinkage on as section 11 runs it and
+with it off. And the seed (`level_seed_study`): the vol sleeve, the one
+with the tape for it, at a level set on its first 36, 60 and 120 months,
+rms and std, each run forward from the month it exists. Seven
+predictions, written first: (1) on the estimate gate the cut into
+November 2008 passes on every row at both frames, so the leverage into
+November is the sized row's to the digit at all twelve cells and into
+December at ten or more; the leverage into September is under 1.5 times
+the sized row's at every cell, where the sign gate took 1.0 to 2.0; and
+its net of cutting sits below the sized row's and above the sign gate's
+at every cell; (2) the deferral takes October at September's leverage
+and November at the sized row's, both to the digit at every cell, its
+net sits between the sized row's and the sign gate's at every cell, no
+confirmation row beats the raw 2008 Sharpe of +0.35, and the order
+sized, deferred, sign holds at nine cells of twelve or more; (3) the
+estimate gate opens into 15% to 35% of the tape's months on the sample
+std and the rms at 6 months and into 8% to 25% on the other rows, holds
+the sleeve above the estimator in 30% to 55% of months and the deferral
+in under 35%, both under the sign gate's 58% to 75% at every row, and
+the most either runs above the estimator in any month is under 2.0
+times for the estimate gate and 1.5 for the deferral, where the sign
+gate reached 3.9; (4) into April 2025 the estimate-gated leverage is
+within 15% of the sized row's at ten cells of twelve and the deferred
+within 20% above it at every cell, so each row's April is within 2.5
+points of the sized row's, and the sign gate's 5.8× to 9.7× is
+reproduced by neither; (5) the deferral runs the month after a loss at
+the leverage it took into the loss, so its Sharpe is above the sized
+row's in 2020 and on the holdout at every cell and below it in 2008 at
+every cell, and the estimate gate goes the same way in 2020 and on the
+holdout at ten cells of twelve or more; (6) a rule that sets weights
+from the covariance alone cannot see a constant, since scaling a sleeve
+by L scales its weight by 1/L before the weights are renormalized, so
+for inverse vol, risk parity, HRP, min variance and max Sharpe the
+exposures on the levels panel are the unsized panel's weights to within
+1e-3 in every month at both lookbacks and each rule's Sharpe on the
+levels panel is within 0.10 of its Sharpe on the sleeves unsized over
+the same months, what the levels set is one number a month, the gross,
+which moves by under 1.5 times on every rule, equal weight is the one
+rule that sees the levels and section 27's +0.81 is its holdout row to
+the digit, and the shipped sizing, not being a constant, differs from
+the unsized panel by more than 0.10 of Sharpe at most of the ten
+rule-lookback cells; (7) each longer seed sets a higher level because
+the months it adds are quieter than 2008 — 2.9× to 3.5× at 60 months
+and 3.3× to 4.2× at 120 on the rms, under the whole tape's 3.82× at 60
+and within 15% of it at 120 — the std level sits above the rms level by
+less at each longer seed, 8% at 36, under 8% at 60, under 5% at 120, as
+the seed's mean becomes a smaller share of its mean square, the vol
+each level delivers on the holdout is the level times the raw sleeve's
+2.9% to within 1%, and on the span from January 2017 the 120-month
+level's drawdown is 20% to 40% deeper than the 36-month level's.
+
+One held whole. Two held on the letters that could only hold and failed
+on the ones that could not. Four failed, and three of the four failed on
+the clause that was the point. (Before any of it: the sized and
+sign-gated arms give back section 27's Sharpe, mean leverage, drawdown
+and leverage into the worst month at every cell of every span to the
+digit, the three levels are section 27's, equal weight on the levels
+panel over the holdout is section 27's levels book at +0.81 and 6.7%,
+and the 36-month level is section 26's 2.671203×.)
+
+**2008, four arms** — the leverage into each month of the run and into
+December, the net of cutting, the year's Sharpe and drawdown; in each
+cell the sized row, then the sign gate, the estimate gate, the deferral.
+The sized and sign columns are section 27's. The raw year: Sharpe +0.35,
+drawdown −4.6%:
+
+| frame | row | into Sep (sized / sign / estimate / deferred) | into Oct | into Nov | into Dec | net of cutting | Sharpe | maxDD |
+|---|---|---|---|---|---|---|---|---|
+| 6 mo | std | 4.08× / 8.33× / 4.08× / 4.08× | 2.53× / 8.33× / **4.08×** / 4.08× | 2.66× / 2.66× / **4.08×** / 2.66× | 2.77× / 2.77× / **4.08×** / 2.77× | −0.8% / −11.8% / **+0.0%** / −2.7% | +0.36 / +0.11 / +0.33 / +0.27 | −14.4% / −27.7% / −17.9% / −16.0% |
+|  | rms | 3.92× / 7.67× / 3.92× / 3.92× | 2.75× / 7.67× / **3.92×** / 3.92× | 2.82× / 2.82× / **3.92×** / 2.82× | 2.51× / 2.51× / **3.92×** / 2.82× | −2.1% / −11.5% / **+0.0%** / −2.4% | +0.31 / +0.09 / **+0.48** / +0.30 | −14.5% / −26.2% / −17.2% / −15.8% |
+|  | newest | 4.36× / 5.33× / 4.36× / 4.36× | 2.86× / 5.33× / 4.36× / 4.36× | 2.78× / 2.78× / 2.78× / 2.78× | 2.55× / 2.55× / 2.55× / 2.78× | −2.4% / −6.3% / −4.2% / −3.4% | +0.28 / +0.17 / +0.16 / +0.24 | −15.4% / −19.7% / −17.0% / −17.0% |
+|  | mean-age | 4.66× / 5.63× / 4.66× / 4.66× | 2.45× / 5.63× / 4.66× / 4.66× | 2.44× / 2.44× / 2.44× / 2.44× | 2.25× / 2.25× / 2.25× / 2.44× | −2.8% / −7.5% / −5.4% / −4.7% | +0.23 / +0.13 / +0.05 / +0.14 | −15.1% / −20.1% / −17.4% / −17.4% |
+|  | steep root | 4.49× / 5.09× / 4.49× / 4.49× | 3.72× / 5.09× / 4.49× / 4.49× | 3.59× / 3.59× / 3.59× / 3.59× | 3.37× / 3.37× / 3.37× / 3.59× | −1.8% / −4.0% / −2.7% / −1.9% | +0.32 / +0.24 / +0.27 / +0.31 | −17.6% / −20.0% / −18.4% / −18.4% |
+|  | flat root | 4.95× / 4.98× / 4.95× / 4.95× | 4.89× / 4.98× / 4.95× / 4.95× | 4.88× / 4.88× / 4.88× / 4.88× | 4.85× / 4.85× / 4.85× / 4.88× | −0.2% / −0.3% / −0.3% / −0.2% | +0.35 / +0.34 / +0.34 / +0.35 | −21.2% / −21.4% / −21.3% / −21.3% |
+| 12 mo | std | 4.96× / 6.62× / 4.96× / 4.96× | 3.21× / 6.62× / 4.96× / 4.96× | 2.98× / 2.98× / 2.98× / 2.98× | 2.70× / 2.70× / 2.70× / 2.98× | −3.2% / −8.8% / −5.3% / −4.2% | +0.23 / +0.07 / +0.20 / +0.25 | −17.1% / −23.5% / −18.9% / −18.9% |
+|  | rms | 3.99× / 5.08× / 3.99× / 3.99× | 3.25× / 5.08× / 3.99× / 3.99× | 3.10× / 3.10× / 3.10× / 3.10× | 2.81× / 2.81× / 2.81× / 3.10× | −2.1% / −5.3% / −3.0% / −1.9% | +0.33 / +0.18 / +0.30 / **+0.34** | −15.6% / −19.4% / −16.3% / −16.3% |
+|  | newest | 4.39× / 4.66× / 4.39× / 4.39× | 3.40× / 4.66× / 4.39× / 4.39× | 3.27× / 3.27× / 3.27× / 3.27× | 3.04× / 3.04× / 3.04× / 3.27× | −2.1% / −3.8% / −3.2% / −2.4% | +0.31 / +0.24 / +0.24 / +0.30 | −16.7% / −18.5% / −17.7% / −17.7% |
+|  | mean-age | 4.44× / 4.85× / 4.44× / 4.44× | 2.95× / 4.85× / 4.44× / 4.44× | 2.85× / 2.85× / 2.85× / 2.85× | 2.62× / 2.62× / 2.62× / 2.85× | −2.5% / −5.1% / −4.3% / −3.4% | +0.29 / +0.19 / +0.18 / +0.26 | −15.7% / −18.4% / −17.3% / −17.3% |
+|  | steep root | 4.40× / 4.59× / 4.40× / 4.40× | 3.67× / 4.59× / 4.40× / 4.40× | 3.55× / 3.55× / 3.55× / 3.55× | 3.34× / 3.34× / 3.34× / 3.55× | −1.7% / −3.0% / −2.6% / −1.8% | +0.32 / +0.26 / +0.27 / +0.31 | −17.3% / −18.6% / −18.1% / −18.1% |
+|  | flat root | 4.46× / 4.47× / 4.46× / 4.46× | 4.42× / 4.47× / 4.46× / 4.46× | 4.41× / 4.41× / 4.41× / 4.41× | 4.39× / 4.39× / 4.39× / 4.41× | −0.1% / −0.2% / −0.2% / −0.1% | +0.35 / +0.34 / +0.34 / +0.35 | −19.3% / −19.4% / −19.4% / −19.4% |
+
+**2020 and the holdout, four arms** — the leverage into the worst month,
+the cut after it, the Sharpe over the span and the drawdown, in the same
+order. The raw 2020 Sharpe is +0.98 and the raw holdout +1.29:
+
+| frame | row | 2020: into March (sized / sign / estimate / deferred) | cut after March | Sharpe | maxDD |
+|---|---|---|---|---|---|
+| 6 mo | std | 4.57× / 4.57× / 4.57× / 4.57× | 51% / 51% / 51% / **0%** | +0.37 / +0.15 / +0.36 / **+0.48** | −16.4% / −19.9% / −16.6% / −16.6% |
+|  | rms | 4.60× / 4.60× / 5.05× / 5.05× | 49% / 49% / 53% / 53% | +0.17 / +0.03 / +0.09 / +0.10 | −16.3% / −18.5% / −17.4% / −17.4% |
+|  | newest | 4.92× / 4.92× / 5.63× / 5.63× | 52% / 52% / 58% / 58% | +0.10 / +0.03 / −0.01 / −0.01 | −17.5% / −18.4% / −19.3% / −19.3% |
+|  | mean-age | 4.67× / 4.67× / **5.98×** / 5.98× | 60% / 60% / 69% / 69% | +0.08 / −0.04 / −0.10 / −0.10 | −17.1% / −18.7% / −20.5% / −20.5% |
+|  | steep root | 5.14× / 5.14× / 5.36× / 5.36× | 32% / 32% / 35% / 35% | +0.37 / +0.40 / +0.34 / +0.34 | −17.9% / −18.0% / −18.4% / −18.4% |
+|  | flat root | 4.62× / 4.62× / 4.62× / 4.62× | 2% / 2% / 2% / 2% | +0.94 / +0.95 / +0.94 / +0.94 | −16.0% / −16.0% / −16.0% / −16.0% |
+| 12 mo | std | 5.39× / 5.39× / 5.39× / 5.39× | 46% / 46% / 46% / **0%** | −0.05 / +0.04 / −0.06 / **+0.07** | −19.6% / −19.9% / −19.9% / −19.9% |
+|  | rms | 5.21× / 5.21× / 5.59× / 5.59× | 42% / 42% / 46% / 46% | +0.09 / +0.17 / +0.04 / +0.05 | −18.2% / −18.8% / −19.2% / −19.2% |
+|  | newest | 5.11× / 5.11× / 5.46× / 5.46× | 40% / 40% / 44% / 44% | +0.24 / +0.23 / +0.19 / +0.19 | −17.9% / −18.2% / −18.8% / −18.8% |
+|  | mean-age | 4.95× / 4.95× / 5.61× / 5.61× | 51% / 51% / 57% / 57% | +0.11 / +0.05 / +0.01 / +0.01 | −17.6% / −18.3% / −19.3% / −19.3% |
+|  | steep root | 5.14× / 5.14× / 5.36× / 5.36× | 32% / 32% / 35% / 35% | +0.37 / +0.40 / +0.34 / +0.34 | −17.9% / −18.0% / −18.4% / −18.4% |
+|  | flat root | 4.31× / 4.31× / 4.31× / 4.31× | 2% / 2% / 2% / 2% | +0.95 / +0.96 / +0.95 / +0.95 | −14.9% / −14.9% / −14.9% / −14.9% |
+
+| frame | row | holdout: into April 2025 (sized / sign / estimate / deferred) | cut after April | Sharpe | maxDD |
+|---|---|---|---|---|---|
+| 6 mo | std | 6.38× / 6.91× / 6.38× / 6.38× | 57% / 0% / 0% / 0% | +0.90 / +1.44 / +1.18 / +0.97 | −14.1% / −15.3% / −14.1% / −14.1% |
+|  | rms | 5.10× / 7.57× / 5.10× / 5.10× | 42% / 0% / 0% / 0% | +0.74 / +1.29 / +1.01 / +0.83 | −11.3% / −16.8% / −11.3% / −11.3% |
+|  | newest | 6.05× / 7.79× / 6.05× / 6.05× | 52% / 0% / 0% / 0% | +0.57 / +1.29 / **+1.28** / +0.65 | −13.4% / −17.3% / −13.4% / −13.4% |
+|  | mean-age | 6.51× / 7.31× / 6.51× / 6.51× | 64% / 0% / 0% / 0% | +0.45 / +1.29 / **+1.27** / +0.57 | −14.4% / −16.2% / −14.4% / −14.4% |
+|  | steep root | 5.49× / 5.75× / 5.49× / 5.49× | 28% / 0% / 0% / 0% | +0.89 / +1.29 / +1.09 / +0.93 | −12.2% / −12.7% / −12.2% / −12.2% |
+|  | flat root | 4.51× / 4.51× / 4.51× / 4.51× | 1% / 0% / 0% / 0% | +1.27 / +1.29 / +1.28 / +1.27 | −10.0% / −10.0% / −10.0% / −10.0% |
+| 12 mo | std | 5.93× / 9.56× / 5.93× / 5.93× | 43% / 0% / 0% / 0% | +0.59 / +1.29 / +0.66 / +0.66 | −13.2% / −21.2% / −13.2% / −13.2% |
+|  | rms | 5.57× / 9.72× / 5.57× / 5.57× | 37% / 0% / 0% / 0% | +0.68 / +1.29 / +0.74 / +0.73 | −12.3% / −21.5% / −12.3% / −12.3% |
+|  | newest | 5.92× / 6.86× / 5.92× / 5.92× | 38% / 0% / 0% / 0% | +0.73 / +1.29 / **+1.28** / +0.79 | −13.1% / −15.2% / −13.1% / −13.1% |
+|  | mean-age | 6.03× / 7.80× / 6.03× / 6.03× | 51% / 0% / 0% / 0% | +0.58 / +1.29 / **+1.28** / +0.66 | −13.4% / −17.3% / −13.4% / −13.4% |
+|  | steep root | 5.49× / 5.75× / 5.49× / 5.49× | 28% / 0% / 0% / 0% | +0.89 / +1.29 / +1.09 / +0.93 | −12.2% / −12.7% / −12.2% / −12.2% |
+|  | flat root | 4.26× / 4.26× / 4.26× / 4.26× | 1% / 0% / 0% / 0% | +1.27 / +1.29 / +1.28 / +1.27 | −9.4% / −9.4% / −9.4% / −9.4% |
+
+**The whole frame** — July 2007 (6-month) or January 2008 (12-month) to
+December 2025, 222 and 216 months: the share of months each rule opened
+into, the share it held the sleeve above the estimator, by how much on
+average and at most, the longest hold, and the frame's Sharpe and vol
+on all four arms:
+
+| frame | row | opens (sign / estimate / deferred) | months above the estimator | mean over the estimator | most over it, and when | longest hold | Sharpe (sized / sign / estimate / deferred) | vol |
+|---|---|---|---|---|---|---|---|---|
+| 6 mo | std | 5.0% / 26.1% / 22.1% | 58% / 25% / 27% | 1.21 / 1.04 / 1.04 | 3.39 (2012-02) / **2.94 (2009-03)** / 2.32 (2025-05) | 15 / 9 / **1** | +2.25 / +2.24 / +2.25 / +2.25 | 13.4% / 16.3% / 14.1% / 13.9% |
+|  | rms | 5.0% / 23.9% / 24.3% | 74% / 36% / 34% | 1.30 / 1.07 / 1.04 | 3.26 (2015-10) / 2.10 (2015-10) / 2.10 (2015-10) | 26 / 6 / 1 | +2.05 / +1.98 / +2.00 / +2.04 | 10.2% / 13.4% / 11.1% / 10.6% |
+|  | newest | 5.0% / 10.4% / 14.9% | 64% / 39% / 27% | 1.16 / 1.09 / 1.03 | 2.71 (2025-05) / 2.10 (2025-05) / 2.10 (2025-05) | 23 / **18** / 1 | +1.93 / +1.92 / +1.93 / +1.89 | 10.0% / 11.7% / 10.8% / 10.3% |
+|  | mean-age | 5.0% / 10.4% / 19.8% | 69% / 46% / 29% | 1.23 / 1.12 / 1.05 | 3.85 (2015-10) / 2.80 (2025-05) / 2.80 (2025-05) | 23 / 18 / 1 | +1.94 / +2.01 / +1.94 / +1.87 | 10.3% / 12.4% / 11.6% / 11.0% |
+|  | steep root | 5.0% / 11.3% / 14.9% | 63% / 36% / 24% | 1.07 / 1.03 / 1.01 | 1.45 (2025-05) / 1.38 (2025-05) / 1.38 (2025-05) | 41 / 18 / 1 | +1.90 / +1.95 / +1.89 / +1.88 | 9.5% / 10.1% / 9.7% / 9.7% |
+|  | flat root | 5.0% / 15.8% / 21.2% | 73% / 37% / 26% | 1.03 / 1.00 / 1.00 | 1.08 (2012-03) / 1.01 (2025-05) / 1.01 (2025-05) | 85 / 11 / 1 | +2.08 / +2.11 / +2.08 / +2.08 | 10.4% / 10.6% / 10.5% / 10.5% |
+| 12 mo | std | 4.6% / 23.6% / 20.8% | 65% / 27% / 29% | 1.20 / 1.03 / 1.02 | 2.92 (2025-07) / 1.77 (2025-05) / 1.86 (2020-04) | 18 / 8 / 1 | +1.98 / +2.04 / +1.96 / +1.95 | 12.4% / 15.4% / 12.9% / 12.9% |
+|  | rms | 4.6% / 25.5% / 22.2% | 75% / 29% / 32% | 1.23 / 1.02 / 1.02 | 2.95 (2025-09) / 1.71 (2015-10) / 1.69 (2015-10) | 23 / 6 / 1 | +1.89 / +1.85 / +1.88 / +1.87 | 10.2% / 13.0% / 10.6% / 10.6% |
+|  | newest | 4.6% / 11.1% / 14.8% | 60% / 35% / 23% | 1.08 / 1.06 / 1.01 | 1.88 (2025-05) / 1.62 (2025-05) / 1.62 (2025-05) | 24 / 18 / 1 | +1.86 / +1.89 / +1.87 / +1.84 | 9.7% / 10.5% / 10.2% / 9.9% |
+|  | mean-age | 4.6% / 10.6% / 14.4% | 62% / 38% / 25% | 1.15 / 1.09 / 1.03 | 2.63 (2025-05) / 2.04 (2025-05) / 2.04 (2025-05) | 23 / 18 / 1 | +1.88 / +1.90 / +1.89 / +1.85 | 10.0% / 11.5% / 10.8% / 10.3% |
+|  | steep root | 4.6% / 10.6% / 14.4% | 62% / 35% / 23% | 1.06 / 1.03 / 1.01 | 1.45 (2025-05) / 1.38 (2025-05) / 1.38 (2025-05) | 41 / 18 / 1 | +1.87 / +1.94 / +1.86 / +1.85 | 9.5% / 9.9% / 9.7% / 9.6% |
+|  | flat root | 4.6% / 13.0% / 17.6% | 68% / 36% / 24% | 1.02 / 1.00 / 1.00 | 1.06 (2012-03) / 1.01 (2025-05) / 1.01 (2025-05) | 85 / 20 / 1 | +2.06 / +2.08 / +2.06 / +2.06 | 9.7% / 9.8% / 9.7% / 9.7% |
+
+**The allocator on three constants** — the levels are section 27's,
+6.30× on the pairs book, 2.67× on the vol sleeve, 0.68× on the momentum
+sleeve; the 6-month window trades August 2024 to December 2025, 17
+months, the 12-month window February to December 2025, 11. Each rule's
+Sharpe, vol and drawdown on the three panels over the same months; the
+largest gap in any month between the rule's exposures on the levels
+panel (weight times level, over their sum) and its weights on the
+sleeves unsized, with the shrinkage on and off; and the gross the levels
+panel's weights add up to in raw-sleeve terms:
+
+| rule | unsized: Sharpe / vol / maxDD | first-36 levels | shipped sizing at 5× | mix gap to unsized, shrunk / unshrunk | gross on the levels, min–max |
+|---|---|---|---|---|---|
+| 6 mo: equal weight | +0.94 / 5.0% / −4.3% | +1.07 / 5.8% / −3.7% | +1.78 / 5.4% / −4.2% | 3e-01 / 3e-01 | 3.22–3.22× |
+| inverse vol | +1.28 / 1.9% / −1.4% | +1.24 / 5.9% / −4.4% | +1.33 / 6.3% / −5.3% | 1e-04 / **2e-16** | 2.68–3.48× |
+| risk parity | +1.34 / 1.9% / −1.5% | +1.35 / 5.7% / −4.5% | +1.36 / 6.3% / −5.4% | 3e-02 / **1e-14** | 2.68–3.46× |
+| HRP | +0.99 / 1.9% / −1.3% | **+1.31** / 6.5% / −5.5% | +1.03 / 7.4% / −6.5% | 3e-01 / 3e-01 | 2.55–3.49× |
+| min variance | +1.06 / 2.0% / −1.3% | **+1.31** / 6.6% / −5.6% | +1.11 / 7.4% / −6.5% | 4e-01 / 8e-01 | 2.55–3.58× |
+| max Sharpe | +0.86 / 4.7% / −3.0% | +0.27 / 9.5% / −10.6% | +0.51 / 12.7% / −12.4% | 2e-01 / 5e-07 | **0.68–6.30×** |
+| 12 mo: equal weight | +0.06 / 5.5% / −2.9% | +0.47 / 6.5% / −2.8% | +1.16 / 5.9% / −3.7% | 3e-01 / 3e-01 | 3.22–3.22× |
+| inverse vol | +0.61 / 1.9% / −1.0% | +0.60 / 6.0% / −3.2% | +0.59 / 5.9% / −3.9% | 8e-05 / 2e-16 | 3.09–3.39× |
+| risk parity | +0.68 / 1.9% / −1.0% | +0.68 / 6.0% / −3.2% | +0.62 / 5.9% / −3.9% | 2e-02 / 4e-15 | 2.96–3.39× |
+| HRP | +0.49 / 1.8% / −1.1% | +0.77 / 6.5% / −4.1% | +0.21 / 6.1% / −3.9% | 3e-01 / 3e-01 | 2.93–3.51× |
+| min variance | +0.51 / 1.8% / −1.1% | +0.72 / 6.4% / −4.1% | +0.27 / 6.2% / −3.9% | 4e-01 / 5e-01 | 2.60–3.51× |
+| max Sharpe | +0.59 / 3.7% / −2.3% | +0.04 / 8.7% / −6.7% | −0.01 / 12.4% / −10.3% | 4e-02 / 5e-07 | 1.44–3.78× |
+
+The mean weights at the 6-month window, pairs / vol / momentum: inverse
+vol 52 / 42 / 6% on the sleeves unsized, 26 / 49 / 26% on the levels
+panel, which is 1.64 / 1.30 / 0.17 of the raw sleeves, the same 52 / 42
+/ 6 of a 3.1× gross; risk parity the same to the point. HRP 60 / 39 /
+1% unsized and 1.24 / 1.68 / 0.12 on the levels, 41 / 55 / 4 of its
+gross; min variance 59 / 41 / 1% and 1.28 / 1.64 / 0.12, 42 / 54 / 4.
+Max Sharpe 31 / 55 / 14% unsized and 1.29 / 1.43 / 0.18.
+
+**The seed** — the vol sleeve's level on its first 36, 60 and 120
+months; the whole tape's rms sets 3.82×:
+
+| seed | months | rms | std | mean² / ms | seed Sharpe | rms level | std level | std over rms | over the whole tape's | vol at the rms level, seen (from) | holdout | maxDD since the level | maxDD from Jan 2017 |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| 36 | Jan 2007 – Dec 2009 | 3.7% | 3.5% | 16.8% | +1.53 | 2.67× | 2.89× | 1.081 | 0.70 | 5.0% (Jan 2010) | 7.8% | −9.6% | −9.6% |
+| 60 | Jan 2007 – Dec 2011 | 3.4% | 3.0% | 23.5% | +1.90 | 2.98× | 3.38× | **1.133** | 0.78 | 5.5% (Jan 2012) | 8.7% | −10.7% | −10.7% |
+| 120 | Jan 2007 – Dec 2016 | 2.7% | 2.3% | **28.8%** | **+2.20** | 3.64× | 4.30× | **1.180** | 0.95 | 7.5% (Jan 2017) | 10.7% | −13.0% | −13.0% |
+
+At the std levels: 5.4%, 6.2% and 8.9% of vol on the seen span, 8.5%,
+9.9% and 12.6% on the holdout, drawdowns of −10.4%, −12.1% and −15.3%.
+
+**Prediction 1 failed on the clause it was written for, and the failure
+is the section.** On the two sample rows at 6 months the estimate gate
+never opened through the run: the cut after September is zero, the cut
+after October is zero, the cut after November is zero, and the sleeve
+took September, October, November and December at 4.08× on the sample
+std and 3.92× on the rms — the leverage it had going in, which was the
+sized row's to the digit, because August 2008 was a re-lever on both.
+The net of cutting is zero because nothing was cut. The reason is what
+section 27 said the gate on the estimate would be: for a window, a
+statement about the month leaving as much as the month arriving, and
+through a run of losses of the same size a window's estimate does not
+rise two months running. The 6-month sample std rose into October,
+September having come in for March; into November it fell, because
+October was a loss near the mean of six months that were now mostly
+losses, and section 26's sentence about the std reading three losses as
+a trend with no dispersion is the same fact seen from the other side
+(the sized row's cut after October was −5%, a re-lever); into December
+it rose again, and one rise is not two. The 6-month rms rose into
+October, fell into November (its cut after October was −2%) and rose
+into December, and so cut after December, 61%, into a January that was
+a gain. The 12-month sample rows and the four exponentials did open —
+their estimates hold twelve or thirty-six months and a second loss
+cannot push a mean out — so on those ten cells the cut after October
+passed and the leverage into November and December is the sized row's
+to the digit, which is the ten of twelve the prediction's first clause
+got. Into September every row is the sized row's to the digit (held),
+because the estimate gate's hold before September was the estimator's
+own ask and the sign gate's was August 2007's. The net is between the
+sized row's and the sign gate's at the ten cells where the gate opened,
+and above the sized row's at the two where it did not, so the clause
+failed by those two cells, and they are the two the prediction was
+about.
+
+**Prediction 2 held on the deferral's two letters and failed on the
+rest, and the rest is the deferral's own rule.** The deferral took
+October at September's leverage to the digit at every cell — section
+27's "the rule that would not have carried 8.33× for thirteen months"
+is right, it carried 4.08× for one — and November at the sized row's to
+the digit at every cell, since the ask into November was the second ask
+in a row. December is where the deferral is not the sized row: the cut
+the estimator asked for after November was a first ask again at every
+sizing row, so the deferral refused it and took December's +3.65% at
+November's leverage, 2.82× against 2.51× on the 6-month rms, 3.10×
+against 2.81× at 12 months, and that is why its net sits above the
+sized row's at one cell, the 12-month rms, −1.9% against −2.1%, and
+between the sized row's and the sign gate's at the other nine. On the
+year's Sharpe the 12-month std and rms deferred are +0.25 and +0.34
+against +0.23 and +0.33, the two deferred rows above their sized rows,
+so the order sized, deferred, sign holds at eight cells of ten. And a
+confirmation row is above the raw +0.35: the 6-month rms estimate gate
+at +0.48, which is not a cut that helped but a sleeve that held 3.92×
+through four months the estimator sized at 2.5× to 2.8× — the raw year
+at a constant leverage has the raw Sharpe, and the gated row's year is
+not constant, since from January to August it held above the estimator
+where the estimator's cuts were into gains. The best confirmation row in
+2008 is a row that did nothing in the months the rule was built for.
+
+**Prediction 3 failed on the estimate gate and held on the deferral,
+and together they answer section 27's question.** The estimate gate
+opens into 24% to 26% of months on the sample rows at both frames (the
+prediction's band for 12 months was 8% to 25%, so the 12-month rms
+failed it by half a point) and into 10% to 16% on the exponentials
+and the roots; it holds the sleeve above the estimator in 25% to 46% of
+months, under 30% on three rows; and the most it ran above the
+estimator in a month is 2.94 times, on the 6-month sample std in March
+2009, with holds of 6 to 20 months. That is a ratchet. The 6-month
+sample std went into September 2008 at 4.08×, refused every cut for
+nine months while the estimator went to 1.39× in March 2009, and was
+still at 4.08× in June; the exponentials refused the cut after April
+2025 and every cut since, eight months to the end of the tape at the
+April leverage, because a 36-month exponential rises only when a
+month's square is above its running estimate and two such months in a
+row have not come — and their longest hold, eighteen months, was March
+2018 to August 2019, a quiet stretch in which the same thing was true. So the estimate gate is the sign gate with the opening rate
+set by the estimator instead of by the tape: opens five times as often
+on a window and twice as often on an exponential, holds for a third to
+a half of the months instead of two thirds, and reaches 2.9 times the
+estimator instead of 3.9. The deferral is the other thing. Its longest
+hold is one month at every row, by construction, and its mean over the
+estimator is 1.00 to 1.05; the most it ran above the estimator is 2.80
+times, in May 2025 on the 6-month mean-age row, which is one month at
+the April leverage the estimator wanted to cut 64% from. Both rules hold
+the sleeve above the estimator less often than the sign gate at every
+row, and the under-2 and under-1.5 clauses failed because a single
+month at a refused 64% cut is 2.8 times, whichever rule refused it.
+
+**Prediction 4 held, and trivially.** Into April 2025 the estimate gate
+and the deferral are the sized row's leverage to the digit at all twelve
+cells, because March 2025's ask was a re-lever or the same ask on every
+row and a re-lever always passes; the sign gate's 5.8× to 9.7× came
+from refusing the cuts of October 2024 to March 2025, which these two
+rules let through within a month or two. The April loss is the sized
+row's at every cell.
+
+**Prediction 5 held on the holdout, failed in 2020 on eight cells of
+ten and in 2008 on one, and the 2020 failure is the deferral's rule
+read correctly.** On the holdout the deferral is above the sized row at
+every cell, +0.57 to +0.97 against +0.45 to +0.90 on the sizing rows:
+the cut after April 2025 was a first ask on every row, it was deferred,
+May 2025 was run at April's leverage, and May was a gain. In 2020 the
+same thing happened on two rows only, the sample std at 6 and 12 months
+(+0.48 against +0.37, +0.07 against −0.05), where the cut after March
+was zero on the deferred arm. On the other eight the estimator had
+already asked for a cut into March — the rms, the exponentials and the
+steep root were all coming down from a quiet 2019 — so the ask into
+April was the second in a row and the cut passed on time, 53% to 69%,
+and the deferred row is the sized row's April and worse than it over
+the year because the ask into March had been refused: into March at
+5.05× to 5.98× against 4.60× to 5.21×. A deferral defers the first ask,
+and whether the month after a loss is run at the loss's leverage depends
+on whether the estimator was already cutting when the loss came. In
+2008 it was not — August was a re-lever on every row — so October was
+run at September's leverage and the deferral is below the sized row at
+nine cells of ten, the 12-month rms being the tenth, by December. The
+estimate gate went the same way as the deferral on the holdout at every
+cell (above the sized row, and further: +1.27 and +1.28 on the four
+exponential cells, within two hundredths of the raw, because the gate
+closed after April and never reopened, so the holdout from May is a
+constant) and in 2020 at eight of ten, where both were below the sized
+row for the same refused cut into March.
+
+**Prediction 6 failed on two of the five rules and on the shrinkage,
+and held on the three it is true of.** With the shrinkage off, inverse
+vol, risk parity and max Sharpe hand back the unsized panel's weights
+from the levels panel to 2e-16, 1e-14 and 5e-7 in every month at both
+windows: scaling a sleeve by L scales its variance by L², the inverse
+vol weight by 1/L, the risk-parity weight by 1/L because a risk
+contribution is invariant to the scale of the asset that carries it,
+and the tangency weight by 1/L because Σ⁻¹μ scales that way, and the
+exposure — the weight times the level — is the unsized weight. Min
+variance and HRP do not: 0.8 and 0.3 at the 6-month window with the
+shrinkage off. The prediction said a rule that sets weights from the
+covariance alone cannot see a constant, and that is wrong for a rule
+whose budget constraint is in dollars. Min variance minimizes the
+variance of a dollar of book and a dollar of the pairs book at 6.3×
+carries forty times the variance it carries unsized, so the rule that
+put 59% on the pairs book and 1% on momentum unsized puts 20% and 18% on
+the levels panel, 42 / 54 / 4 of its gross on the raw sleeves, and HRP's
+inverse-variance bisection does the same, 60 / 39 / 1 to 41 / 55 / 4.
+The levels moved both rules' mix off the pairs book and onto the vol
+sleeve, and over these 17 months that was worth +0.99 to +1.31 and
++1.06 to +1.31. And the shrinkage is not scale-free either: the
+Ledoit–Wolf intensity pools the off-diagonal entries' squared sizes, the
+levels weight the pairs–vol pair 86 times more than the vol–momentum
+pair, so with the shrinkage on the risk-parity gap is 3e-2 and the
+max-Sharpe gap 2e-1 and 4e-2, which is the intensity and not the rule.
+What held: inverse vol and risk parity on the levels panel are the
+unsized books' Sharpe within 0.04 and 0.01 at both windows and 5.7% to
+6.0% of vol instead of 1.9%, so for them the levels are one number a
+month, the gross, 2.7× to 3.5× — the 1.5 clause held on all five
+rules but max Sharpe, whose gross runs 0.68× to 6.30× because the
+tangency weights sum to one in level space and a month on the pairs
+book alone is 6.3× while a month on momentum alone is 0.68×; equal
+weight is the one rule that cannot renormalize, so its exposures are the
+levels themselves and its holdout row at the 6-month window is section
+27's levels book to the digit; and the shipped sizing differs from the
+unsized panel by more than 0.10 at four cells of ten and not most, since
+over 17 and 11 months the trailing estimates moved the inverse-vol and
+risk-parity books by 0.02 to 0.06.
+
+**Prediction 7 held on the levels and the drawdown and failed on the
+std margin, in the other direction.** Longer seeds set higher levels,
+2.98× and 3.64× on the rms against 2.67×, 0.78 and 0.95 of the whole
+tape's 3.82× — the 120-month level is within 5% of the whole tape's,
+so by 2016 the sleeve's first decade had nearly the rms of its two. The vol delivered on the holdout is the level times the
+raw sleeve's 2.9% at every row. On the span from January 2017 the
+120-month level's drawdown is −13.0% against the 36-month level's −9.6%,
+1.35 times, March 2020 at 3.64× instead of 2.67×. The std level sits
+above the rms level by more at each longer seed, not less: 8.1%, 13.3%,
+18.0%. The prediction took the seed's mean for a fixed share that the
+added months would dilute; the added months were 2010 to 2016, the
+sleeve's best years, and the seed's Sharpe went +1.53, +1.90, +2.20, so
+the mean became a larger share of the mean square, 16.8%, 23.5%, 28.8%,
+and the std threw more of it away. A longer seed on this sleeve is a
+seed with more of the sleeve's mean in it, and the std level on 120
+months is 4.30×, which on the holdout is 12.6% of vol on a 10% target.
+
+So: a ratchet is what every refusal becomes. The gate on the estimate
+refuses whenever its own estimate has not risen two months running, and
+on a window through a run of same-sized losses it never does, so the
+6-month sample rows carried September's leverage through October,
+November and December 2008 and the sample std carried it into May 2009
+against an estimator at 1.39×; on an exponential it refused the cut
+after April 2025 and every cut since. It opens two to five times as
+often as the sign gate and holds half as long, and that is the whole
+difference. The deferral refuses once and never twice, so its holds are
+a month and its mean over the estimator is under 1.05, and what it buys
+is the month after the first ask: May 2025 on every row, April 2020 on
+two rows of ten, and nothing in 2008, where the first ask was
+September's and the month it bought was October. The allocator cannot
+see a constant level if it budgets in risk — inverse vol and risk parity
+give the unsized mix back to machine precision and the levels are a
+gross — and can if it budgets in dollars: min variance and HRP moved a
+third of their book from the pairs book to the vol sleeve, and the
+shrinkage intensity moved everyone a little. And the seed: five and ten
+years set 2.98× and 3.64×, and because the years added were the good
+ones, the std level is 13% and 18% above the rms level and delivers
+12.6% on a 10% target at ten years.
+
+What this does not do: the gate on the size of the loss — two months
+that each cost more than an ordinary month of the estimate — is still
+unrun, and it is the one gate on the tape that would not have opened
+into March 2022 on a basis point and six; the deferral is one month, and
+a deferral of two is the rule that would have run November 2008 at
+September's leverage too; the allocator on three constants is 17 and 11
+months, and the levels panel exists only since February 2024, so the
+claim about min variance and HRP is the algebra and the mix, not a
+Sharpe; and the seed is the vol sleeve's alone, since the pairs book has
+59 months and a 60-month seed on it leaves nothing to trade — a 60-month
+levels book is a book no sleeve but one can be in yet.
 
 ### What this does not establish
 

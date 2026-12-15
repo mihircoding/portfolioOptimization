@@ -1380,6 +1380,85 @@ def wait_for_second_loss(raw: pd.Series, leverage: pd.Series, losses: int = 2) -
     return pd.DataFrame({"leverage": out, "open": opened, "refused": refused}, index=leverage.index)
 
 
+def wait_for_estimate_rise(estimate: pd.Series, leverage: pd.Series, rises: int = 2) -> pd.DataFrame:
+    """A sizing rule that only cuts after its own estimate has risen `rises`
+    months in a row - section 26's other wording of the confirmation rule,
+    and section 27's open question: whether a ratchet is what every
+    confirmation rule becomes, or only what a gate on the sign becomes.
+
+    Same shape as wait_for_second_loss: month by month the estimator's
+    leverage passes through when it is a re-lever, or when the estimate
+    the leverage was set on is above the one before it, and that one above
+    the one before it, `rises` times; any other cut is refused and last
+    month's leverage held. The gate is on the estimate and not the tape,
+    so it is a different gate for every estimator, and for a window it is
+    as much about the month leaving as the month arriving (section 23).
+
+    `estimate` is the vol each month's leverage was read from, on the same
+    index as `leverage` (the frame's `vol` column); the first `rises`
+    months of the frame cannot open, since there is nothing before them
+    to have risen from. Returns the gated leverage beside whether the gate
+    was open going into each month and whether a cut was refused.
+    """
+    if rises < 1:
+        raise ValueError("the gate waits for at least one rise")
+    if not estimate.index.equals(leverage.index):
+        raise ValueError("the estimate and the leverage are on the same months")
+    est = estimate.to_numpy(dtype=float)
+    lev = leverage.to_numpy(dtype=float)
+    rose = np.zeros(len(lev), dtype=bool)
+    rose[1:] = est[1:] > est[:-1]
+    out = np.empty(len(lev))
+    opened = np.zeros(len(lev), dtype=bool)
+    refused = np.zeros(len(lev), dtype=bool)
+    for i in range(len(lev)):
+        opened[i] = i >= rises and bool(rose[i - rises + 1:i + 1].all())
+        if i == 0 or lev[i] >= out[i - 1] or opened[i]:
+            out[i] = lev[i]
+        else:
+            out[i] = out[i - 1]
+            refused[i] = True
+    return pd.DataFrame({"leverage": out, "open": opened, "refused": refused}, index=leverage.index)
+
+
+def defer_cut(leverage: pd.Series) -> pd.DataFrame:
+    """A sizing rule whose cuts arrive one month late.
+
+    Section 27 found a gate that refuses cuts is a ratchet, and closed on
+    the version it had not run: a cut deferred rather than refused. The
+    first month the estimator asks for a cut below what the sleeve is
+    running, the sleeve holds; if it still asks the month after, the cut
+    is taken at that month's ask, which by then holds the month the
+    sleeve waited through. A re-lever always passes, and clears whatever
+    was pending. So nothing is refused twice in a row, the sleeve never
+    runs more than one month behind the estimator on the way down, and
+    the month after any cut is asked for is run at the leverage the
+    sleeve took into the month that asked for it.
+
+    Returns the deferred leverage beside whether a deferred cut was taken
+    going into each month (`open`, to sit beside the gates) and whether a
+    cut was held back that month (`refused`).
+    """
+    lev = leverage.to_numpy(dtype=float)
+    out = np.empty(len(lev))
+    taken = np.zeros(len(lev), dtype=bool)
+    refused = np.zeros(len(lev), dtype=bool)
+    pending = False
+    for i in range(len(lev)):
+        if i == 0 or lev[i] >= out[i - 1]:
+            out[i] = lev[i]
+            pending = False
+        elif pending:
+            out[i] = lev[i]
+            taken[i] = True
+            pending = False
+        else:
+            out[i] = out[i - 1]
+            refused[i] = True
+            pending = True
+    return pd.DataFrame({"leverage": out, "open": taken, "refused": refused}, index=leverage.index)
+
+
 def statarb_trailing_vol(path: str = "sleeves/statarb/results/portfolio.json",
                          window_days: int = VOL_WINDOW_DAYS) -> pd.Series:
     """The pairs book's vol from its daily P&L, stamped on the month it sizes.
