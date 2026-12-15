@@ -2739,6 +2739,18 @@ def levels_allocator_study(volcarry: pd.Series, seed: int = LEVEL_SEED_MONTHS, l
     return out
 
 
+def _gap_cell(x: dict) -> str:
+    """One cell of the shrinkage-off row: the gap, or how many windows the solver refused."""
+    if x["max_mix_gap"] is None:
+        return f"{'no solve':>12}         "
+    cell = f"{'gap ' + format(x['max_mix_gap'], '.0e'):>12}"
+    if x["solver_failures"]:
+        cell += f" -{x['solver_failures']:<3}    "
+    else:
+        cell += "         "
+    return cell
+
+
 def _unshrunk_mix_gaps(raw_panel: pd.DataFrame, levels: pd.Series, lookback: int) -> dict:
     """walk_forward_paths' loop on the unsized panel and the levels panel
     with estimate(shrink=False), keeping only the gap between the levels
@@ -2746,14 +2758,31 @@ def _unshrunk_mix_gaps(raw_panel: pd.DataFrame, levels: pd.Series, lookback: int
     schemes = allocators()
     scaled = raw_panel * levels
     gaps = {name: [] for name in schemes}
+    failed = {name: 0 for name in schemes}
+    windows = 0
     for i in range(lookback, len(raw_panel)):
+        windows += 1
         mu_r, cov_r = estimate(raw_panel.iloc[i - lookback:i], shrink=False)
         mu_l, cov_l = estimate(scaled.iloc[i - lookback:i], shrink=False)
         for name, fn in schemes.items():
-            w_r = np.asarray(fn(mu_r, cov_r), dtype=float)
-            e = np.asarray(fn(mu_l, cov_l), dtype=float) * levels.to_numpy()
+            try:
+                w_r = np.asarray(fn(mu_r, cov_r), dtype=float)
+                e = np.asarray(fn(mu_l, cov_l), dtype=float) * levels.to_numpy()
+            except RuntimeError:
+                # the tangency solve on an unshrunk six-month covariance can
+                # stop SLSQP with "inequality constraints incompatible" - it
+                # did on the CI runner's scipy build and not on the machine
+                # that wrote the section. The question here is whether a
+                # rule can see the levels, not whether the solver can take
+                # a six-month sample Sharpe, so the window is counted and
+                # left out rather than raised through the whole study
+                failed[name] += 1
+                continue
             gaps[name].append(float(np.abs(e / e.sum() - w_r).max()))
-    return {name: {"max_mix_gap": float(max(g)), "mean_mix_gap": float(np.mean(g))} for name, g in gaps.items()}
+    return {name: {"max_mix_gap": float(max(g)) if g else None,
+                   "mean_mix_gap": float(np.mean(g)) if g else None,
+                   "windows": windows, "solver_failures": failed[name]}
+            for name, g in gaps.items()}
 
 
 def level_seed_study(volcarry: pd.Series, seeds=LEVEL_SEEDS, target: float = KEPT_MEAN[0][1],
@@ -3038,8 +3067,7 @@ def print_confirmation(sweep: dict, alloc: dict, seeds: dict, v: dict) -> None:
                                          f"{sc['all']['schemes'][s]['ann_vol']:>7.1%}" for s in schemes))
         print(f"{'exposures vs unsized':>26} " + " ".join(f"{'gap ' + format(x['max_mix_gap'], '.0e'):>12} {x['gross_range']:>5.2f}x   "
                                                         for x in (d["exposures"][s] for s in schemes)))
-        print(f"{'same, shrinkage off':>26} " + " ".join(f"{'gap ' + format(d['exposures_unshrunk'][s]['max_mix_gap'], '.0e'):>12}         "
-                                                       for s in schemes))
+        print(f"{'same, shrinkage off':>26} " + " ".join(_gap_cell(d["exposures_unshrunk"][s]) for s in schemes))
     print(f"\nTHE SEED   the vol sleeve's level on its first 36, 60 and 120 months; the whole tape's is {seeds['level_full']:.2f}x; "
           f"common span from {seeds['common_from']}")
     print(f"{'seed':>5} {'months':>17} {'rms':>6} {'std':>6} {'mean^2/ms':>9} {'Sharpe':>7} {'rms lvl':>8} {'std lvl':>8} "

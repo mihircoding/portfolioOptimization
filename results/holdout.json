@@ -50049,27 +50049,39 @@
     "exposures_unshrunk": {
      "equal weight": {
       "max_mix_gap": 0.3190984186261065,
-      "mean_mix_gap": 0.3190984186261065
+      "mean_mix_gap": 0.3190984186261065,
+      "windows": 17,
+      "solver_failures": 0
      },
      "inverse vol": {
       "max_mix_gap": 2.220446049250313e-16,
-      "mean_mix_gap": 6.000102375731544e-17
+      "mean_mix_gap": 6.000102375731544e-17,
+      "windows": 17,
+      "solver_failures": 0
      },
      "risk parity": {
       "max_mix_gap": 1.1407541578023483e-14,
-      "mean_mix_gap": 2.2906513287486686e-15
+      "mean_mix_gap": 2.2906513287486686e-15,
+      "windows": 17,
+      "solver_failures": 0
      },
      "HRP": {
       "max_mix_gap": 0.3177395420919554,
-      "mean_mix_gap": 0.2085948590924578
+      "mean_mix_gap": 0.2085948590924578,
+      "windows": 17,
+      "solver_failures": 0
      },
      "min variance": {
       "max_mix_gap": 0.7852068282254595,
-      "mean_mix_gap": 0.22723800219728202
+      "mean_mix_gap": 0.22723800219728202,
+      "windows": 17,
+      "solver_failures": 0
      },
      "max Sharpe": {
       "max_mix_gap": 4.5182150820721745e-07,
-      "mean_mix_gap": 1.0513045990698468e-07
+      "mean_mix_gap": 1.0513045990698468e-07,
+      "windows": 17,
+      "solver_failures": 0
      }
     }
    },
@@ -50587,27 +50599,39 @@
     "exposures_unshrunk": {
      "equal weight": {
       "max_mix_gap": 0.3190984186261065,
-      "mean_mix_gap": 0.3190984186261065
+      "mean_mix_gap": 0.3190984186261065,
+      "windows": 11,
+      "solver_failures": 0
      },
      "inverse vol": {
       "max_mix_gap": 2.220446049250313e-16,
-      "mean_mix_gap": 8.831319514063745e-17
+      "mean_mix_gap": 8.831319514063745e-17,
+      "windows": 11,
+      "solver_failures": 0
      },
      "risk parity": {
       "max_mix_gap": 4.3298697960381105e-15,
-      "mean_mix_gap": 8.837627599430933e-16
+      "mean_mix_gap": 8.837627599430933e-16,
+      "windows": 11,
+      "solver_failures": 0
      },
      "HRP": {
       "max_mix_gap": 0.30042618953225336,
-      "mean_mix_gap": 0.2504052082578685
+      "mean_mix_gap": 0.2504052082578685,
+      "windows": 11,
+      "solver_failures": 0
      },
      "min variance": {
       "max_mix_gap": 0.538493396327985,
-      "mean_mix_gap": 0.2444544580149344
+      "mean_mix_gap": 0.2444544580149344,
+      "windows": 11,
+      "solver_failures": 0
      },
      "max Sharpe": {
       "max_mix_gap": 5.313198330504643e-07,
-      "mean_mix_gap": 1.2537810831750823e-07
+      "mean_mix_gap": 1.2537810831750823e-07,
+      "windows": 11,
+      "solver_failures": 0
      }
     }
    }
