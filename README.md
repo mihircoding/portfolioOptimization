@@ -324,11 +324,11 @@ window contains no 2008 and no March 2020, which inflates the volatility sleeve'
 Sharpe by 0.55 — all of it in the risk, almost none in the return the optimizer
 actually acted on.
 
-474 tests.
+496 tests.
 
 ```bash
 pip install -r requirements.txt
-python -m pytest -q                 # 474 passed
+python -m pytest -q                 # 496 passed
 
 # all of it together
 python multi_strategy.py            # allocate across the sleeves, the headline result
@@ -366,6 +366,7 @@ python -m sleeves.volcarry.remark_study   # the same hedge at today's vol, the t
 python -m sleeves.volcarry.sticky_study   # sticky strike proper, and a limit on how fast the delta may move
 python -m sleeves.volcarry.boundary_study # the plain boundary where the data ends, a cap that may rise, a band on every gap
 python -m sleeves.volcarry.spread_cost_study # a vol spread on every re-mark of the hedge vol, and the band at 6- and 12-month blocks
+python -m sleeves.volcarry.remark_threshold_study # charge a re-mark only when it moves the hedge; the sale's spread on the same scale; the plain bootstrap
 python sleeves/volcarry/ssvi_study.py     # one arbitrage-free surface, not six smiles
 python sleeves/volcarry/arbitrage_study.py # butterfly and calendar checks on real quotes
 
@@ -570,6 +571,29 @@ draws at each, because the months the two arms differ in are small and do
 not come in runs (lag-one autocorrelation -0.16), and the gap to the plain
 week stays a coin at 63 to 67%; the sentence that said a twelve-month block
 would widen every band is struck.
+That charge was a tax on the number of days the vol changed, whatever the
+change did, so the section after it charges a re-mark only when the delta
+it implies moves the hedge by more than a threshold. The charge and the
+move are on different days: vega is largest at the money, where a vol
+change moves the delta least, and the two correlate at -0.16 across the
+shipped arm's 3,062 re-marks, so at a hundredth of a hedge 79% of the
+re-marks go and 85% of the charge, the breakeven to the sold-at hedge
+moves from 0.011 to 0.072 of a vol point (still under the 0.10 the sale
+pays, where the band on the gap holds zero either side), and all five of
+March 2020's re-marks turn out to have moved the delta by under 0.0025,
+so the whole 0.431 that month was for marks that did nothing. An arm that
+keeps its mark until a new one would move the hedge by 0.01 re-marks on 3
+days a month instead of 13 and is the shipped arm on every summary line
+(Sharpe 2.205 against 2.201, the same std and worst month): the edge was
+never in the re-marks. The sale, put on the same scale, survives 3.1 vol
+points of spread where the hedge choice survives a hundredth, a ratio of
+287, and since the sale's spread is the same dollars off every arm it
+cannot pick between hedges at all. The plain one-month bootstrap the last
+section said would give the same band gives a wider one, 0.152 against
+0.132, with the shipped arm ahead in 95% of draws rather than 97% and zero
+inside the 95% band, because the gap's months anti-correlate at lag one
+and a block keeps the month that gives back with the month that took;
+that sentence is struck too.
 
 That P&L series is what `multi_strategy.py` allocates, and the March 2020 number
 is the one section 4 of RESULTS.md is about.
