@@ -1104,8 +1104,11 @@ and it is not: it is every big sector's, lifted by a pair of towers and two oil 
 ### What this does not model
 
 The hedge is on whether or not the pair is, since a regression beta does not know the pair is flat;
-a hedge that is on only while the pair holds a position would pay fewer tickets and hedge the same
-days, and it is not run. The beta is one number per pair; the loud-day beta of 0.090 against 0.074
+~~a hedge that is on only while the pair holds a position would pay fewer tickets and hedge the same
+days, and it is not run.~~ (Run in the next section: at the regression beta it pays 59% of the tickets
+and is half a hedge, since that beta is the on-day loading times the share of days on; sized on the
+days it is on it pays 113% of them and takes two thirds of the gross, because what a pair earns while
+it is on is the reversal.) The beta is one number per pair; the loud-day beta of 0.090 against 0.074
 says the loading is bigger when the factor is, and a hedge that scales with the factor's own
 trailing vol would be the next thing to try before giving up on the net. Nothing here changes what
 the net is: the raw book was +0.01 net, every hedge this project has run has made it worse, and the
@@ -1113,6 +1116,139 @@ cheapest of them, netted, pays 1.9% over the span to take the book from +0.75 co
 reversal portfolio to +0.02 — which is the first time a hedge has done what it was for, and it is
 still a book that does not pay for its own tickets. The cap sweep is on the whole span and the
 hedge on the 944 days, as before, and the two are not to be read against each other.
+
+## Turn the hedge on only while the pair is, and find a hedge sized on the days it is on takes the pair's return with it
+
+Reproduce with: `python -m sleeves.statarb.position_hedge_study` (reads the scan and the universe
+tape from `results/` and `data/`; every pair's P&L is computed once, a draw is a column selection,
+about three minutes). Output: `results/position_hedge_study.json`.
+
+The last section's hedge did what it was for and did not pay for itself: the correlation with the
+reversal portfolio went from +0.75 to +0.02 and the net from +0.01 to −0.35, because a position of
+0.08 in a portfolio that turns over half its notional a day costs 2.23% over the span to hold,
+against the book's own 1.65%. It closed on two things it had not run. The hedge is on whether or
+not the pair is — a regression beta does not know the pair is flat, and a pair here is flat on 52%
+of its days — so a hedge that is on only while the pair holds a position was named as the one that
+would pay fewer tickets. And the beta is one number per pair while the book's loading on the
+factor's loudest 5% of days is 0.090 against 0.074 on the rest, so a beta that scales with the
+factor's trailing vol was named as the thing to try before giving up on the net. Both run here in
+the disjoint study's random sequence on the same cache, and the raw and always-on arms are the last
+section's to the digit on every column (gross +0.169726 and +0.206333, net −0.351968 on the 944
+days from 28 March 2022, both here and in `reversal_hedge_study.json`), which is the check on the
+harness before anything new is read.
+
+The gate is the pair's own overnight position: a pair's P&L on day t comes from `lagged[t]`, and the
+hedge is a position of −β in the reversal portfolio on the days that is non-zero and nothing on the
+days it is not, paying 5 bps on its own changes as before, which now include going on at every
+entry and off at every exit — 16.5 entries a pair over the span. There are two betas to gate, and
+an identity says how they differ. The last section's beta is read on 250 days of which about half
+are zeros, and cov(g, f) is a sum over the days the pair is on, so the regression beta is the beta
+fit on the on-days alone times the share of days on, up to the ratio of the factor's variance on
+those days to its variance on all of them. `conditional_betas` fits the on-day beta inside the same
+250-day window, refit monthly, and the gate runs at both: at the regression beta, which the
+identity says is half a hedge, and at the conditional one. The scale is the factor's trailing
+21-day vol over its trailing 250-day vol, known the day before, multiplying every beta; it runs on
+the always-on hedge, so that arm is the last section's with one dial added, and on the gated
+conditional hedge, so the two ideas are seen together.
+
+Seven predictions, written first. The identity holds within 10% summed over every pair-fit and the
+conditional beta is 0.14–0.20. The gate at the regression beta leaves a correlation of +0.30 to
++0.55 with the portfolio and the gate at the conditional beta puts it back within 0.10 of zero. The
+conditional gate's vol is under the always-on's by less than 10%. The regression-beta gate pays
+40–65% of the always-on tickets and the conditional gate 80–120%. The regression-beta gate's net
+Sharpe sits between the raw and the always-on, and the conditional gate's is within 0.10 of the
+always-on. The vol-scaled hedge takes the loud days a flat beta left (their correlation under +0.10
+from +0.22, their share of squared P&L under 12% from 15%) at a gross within 0.05 of the always-on
+and tickets up by a tenth. 9 April 2025 is the best day in under a tenth of conditional-gated draws
+and in over 30% of regression-gated ones. Five held; the fifth failed on its second clause and the
+sixth on three of its four, and the two that failed are the section.
+
+### The regression beta is the on-day beta times the share of days on
+
+```
+                                      raw       always on   gated, regr.  gated, cond.  vol-scaled  gated, cond., scaled
+   random draws, 944 days                    (last section)     beta          beta       always on
+   daily vol                         0.175%     0.117%        0.130%        0.113%       0.126%        0.128%
+   gross return (span)               +1.64%     +1.40%        +1.10%        +0.60%       -0.03%        -0.80%
+   net return (span)                 -0.02%     -2.46%        -1.85%        -3.51%       -3.97%        -4.97%
+   gross Sharpe (mean)               +0.17      +0.21         +0.15         +0.10        +0.01         -0.09
+   net Sharpe (mean)                 +0.01      -0.35         -0.24         -0.53        -0.53         -0.66
+   corr with reversal decile         +0.75      +0.02         +0.50         +0.07        -0.08         -0.06
+   corr, factor's loudest 5% of days +0.92      +0.22         +0.78         +0.22        -0.14         -0.18
+   loud days' share of squared P&L    35%        15%           23%           13%          20%           25%
+   excess kurtosis                    7.2        1.9           3.2           1.7          3.8          15.7
+   best day = 9 Apr 2025              86%         0%           36%            0%           0%            0%
+   worst day = 9 Apr 2025              0%         0%            0%            1%          66%           95%
+   hedge tickets (span)                -        2.23%         1.32%         2.52%        2.38%         2.65%
+```
+
+The identity held and the arithmetic with it: the mean regression beta is 0.079, the mean
+conditional beta 0.148 (0.124–0.171 across draws), the share of days on 0.476, and summed over every
+pair-fit the regression beta is 1.078 times the share on times the conditional beta (1.042–1.109
+across draws). The 8% over unity is the factor's variance on the on-days: its daily vol is 1.90% on
+the quarter of days when the most pairs are in and 1.37% on the quarter when the fewest are,
+because a pair goes in after a two-sigma move and the days after a two-sigma move are the loud
+ones. So a gate at the regression beta is a hedge at half the loading, and the second prediction
+held on both clauses: the correlation with the portfolio comes back to +0.50 (from +0.02 always-on
+and +0.75 raw), kurtosis to 3.2, the loud days' share of squared P&L to 23%, and 9 April 2025 is
+the best day again in 36% of draws (the seventh prediction's second clause). The tickets are 59%
+of the always-on's, 1.32%, inside the 40–65% the fourth prediction gave, since the hedge sits on
+48% of pair-days and pays its way in and out 16 times a pair on top. And the net is −0.24, between
+the raw and the always-on as the fifth prediction said — but it is between them because it is
+half a hedge paying half the tickets, and a half of the last section's hedge is not a finding.
+
+Sized on the days it is on, the gate hedges: the correlation is +0.07 (the second prediction's
+second clause), the vol 0.113% against the always-on 0.117%, a ratio of 0.965 inside the third
+prediction's bound and for its reason — on a flat day the always-on hedge is −β times the factor
+against a P&L of zero, and the book's share of pairs on moves with a daily std of 0.09 around 0.47,
+so there is little of that noise to remove — and 9 April 2025 is the best day in no draw. The
+tickets are 2.52%, 113% of the always-on's and inside the fourth prediction's band: a loading twice
+the size held half the days rebalances the same notional, and the 16 entries and exits a pair are
+the 0.3% on top. What the prediction did not have is the gross. The gated conditional hedge makes
++0.60% over the span against the always-on's +1.40% and the raw +1.64%, its gross Sharpe is +0.10
+against +0.21, and the net Sharpe is −0.53, 0.18 under the always-on and outside the fifth
+prediction's 0.10. The reason is in the factor's own ledger. The reversal portfolio made +3.97% on
+the 944 days; weighted by the share of pairs on each day it made +7.48%, and on the flat share it
+made −3.51%. A pair is on after the cross-section has moved, which is when the reversal pays, so
+the factor's return lands on the days the pairs are in and its losses on the days they are out.
+The always-on hedge is short 0.079 of all of it, which costs the book 0.079 × 3.97% ≈ 0.31% (the
+gross went from 1.64% to 1.40%); it was short a losing trade on the flat days and was paid 0.28%
+for it. The conditional gate is short 0.148 of the on-day part only, 0.148 × 7.48% ≈ 1.1%, and the
+gross goes from 1.64% to 0.60%. What a pair earns while it is on is two thirds the cross-section's
+reversal, and a hedge sized on those days takes two thirds of the gross with it. The last section's
+hedge looked cheaper than it was because half of it was on the wrong days.
+
+### The scale arrives the day after the day it was for
+
+The sixth prediction failed on three of its four clauses, in the direction the table shows. The
+vol-scaled hedge takes the loud days' correlation from +0.22 to −0.14, through zero and out the
+other side, their share of squared P&L from 15% to 20%, kurtosis from 1.9 to 3.8, and the gross
+Sharpe from +0.21 to +0.01; its tickets rise 7%, not a tenth, because the scale moves slowly on
+most days (0.49 to 1.50 on 90% of them, over 1.5 on 52 days). The loud-day loading the last
+section measured was 0.090 against 0.074, a fifth more; the scale asks for more than that whenever
+the trailing three weeks have been louder than the year, and in the one episode that decides the
+span it asks at the wrong time. The factor fell 8.3% on 3 April 2025 and the 21-day vol read the
+day after put the scale at 1.83; on 9 April, the book's best day, the factor rose 13.4% and the
+hedge was 1.77 times its size, and on 10 April the scale reached 2.26, after the move it was for.
+So 9 April 2025, the best day in 86% of raw draws and in none of the always-on ones, is the worst
+day in 66% of the vol-scaled draws, and in 95% of the gated, conditional, scaled ones, whose
+kurtosis is 15.7 — the two ideas together are a hedge at a loading of 0.148 × 1.77 on the day
+the reversal paid. A trailing vol is a reading of the move that already happened, and the loading
+it is meant to track is a property of the move that has not.
+
+### What this does not model
+
+The gated hedge is sized once a month on a 250-day window and is not a different hedge on the day
+the pair enters; a hedge that enters at the pair's own entry z-score, bigger for a wider
+divergence, would be the version that follows the on-day loading inside the position rather than
+across it. The on-day ledger above is ex post: it says the pair's return while on is the
+cross-section's reversal, which is the disjoint section's finding on the P&L and not a reason the
+hedge should be smaller, since a hedge that leaves the loading in to keep the return is not a
+hedge. The scale was one window, 21 over 250 days; a scale on the day's own move is not possible
+without the day, and a scale on 5 days would arrive sooner and overshoot more. Nothing here moves
+the net: the raw book was +0.01, every hedge this project has run has made it worse, and the one
+that hedges what the pair is actually loaded with while it is loaded costs 2.5% in tickets and two
+thirds of the gross.
 
 ## Stretch goals
 

@@ -355,6 +355,7 @@ python -m sleeves.statarb.factor_study    # hedge every spread against the cross
 python -m sleeves.statarb.disjoint_study  # 50 pairs that share no names, 200 draws of each kind
 python -m sleeves.statarb.book_hedge_study # hedge every pair against the rest of its book
 python -m sleeves.statarb.reversal_hedge_study # hedge every pair against the cross-section's own reversal; sweep the sector cap
+python -m sleeves.statarb.position_hedge_study # the same hedge on only while the pair is, at two betas, and scaled by the factor's vol
 python sleeves/statarb/screen_validity.py # the screen's 5% test rejects 15% of the time
 python sleeves/statarb/survivorship.py    # the bias priced instead of admitted
 python sleeves/statarb/walkforward.py     # refit the formation window, trade out of sample
@@ -471,6 +472,19 @@ pairs per sector from 2 to 9 gives the sector gap its whole curve, +0.08 to
 −0.16: the cross book's fall under a cap is the names it drops, not the
 count, and the same-sector book's level is three pairs in sectors too small
 to cap; without them it is −0.16 at every cap.
+Turn that hedge on only while the pair holds a position, and the beta has
+to change with it: the regression beta is the on-day loading times the
+share of days on (0.079 against 0.148 at a share of 0.48, the identity
+within 8% over every pair-fit), so a gate at the regression beta is half a
+hedge that pays 59% of the tickets, and sized on the days it is on the gate
+pays 113% of them and takes two thirds of the gross with it, +1.40% to
++0.60% over the span — because the reversal portfolio made +7.5% weighted
+by the share of pairs on and −3.5% on the flat share, so what a pair earns
+while it is on is the reversal, and the always-on hedge was being paid on
+the flat days for shorting a losing trade. A beta scaled by the factor's
+trailing 21-day vol arrives the day after the day it was for: 1.77 on 9
+April 2025, which turns the raw book's best day into the worst in 66% of
+draws.
 
 ### The volatility sleeve
 
