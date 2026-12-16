@@ -384,6 +384,7 @@ python -m sleeves.statarb.disjoint_study  # 50 pairs that share no names, 200 dr
 python -m sleeves.statarb.book_hedge_study # hedge every pair against the rest of its book
 python -m sleeves.statarb.reversal_hedge_study # hedge every pair against the cross-section's own reversal; sweep the sector cap
 python -m sleeves.statarb.position_hedge_study # the same hedge on only while the pair is, at two betas, and scaled by the factor's vol
+python -m sleeves.statarb.entry_hedge_study # the on-day ledger pair by pair, the hedge sized on the pair's own z-score, the vol scale on 5 and 10 days
 python sleeves/statarb/screen_validity.py # the screen's 5% test rejects 15% of the time
 python sleeves/statarb/survivorship.py    # the bias priced instead of admitted
 python sleeves/statarb/walkforward.py     # refit the formation window, trade out of sample
@@ -514,6 +515,22 @@ the flat days for shorting a losing trade. A beta scaled by the factor's
 trailing 21-day vol arrives the day after the day it was for: 1.77 on 9
 April 2025, which turns the raw book's best day into the worst in 66% of
 draws.
+Write that ledger pair by pair and the hedge takes a level, not a ranking:
+it takes 64% of the book's gross summed over the on-days (66% on the whole
+scan) and the rank correlation between a pair's gross Sharpe and its
+residual Sharpe is +0.97, the scan's top decile goes from +0.92 to +0.90,
+and the per-pair Sharpes are a normal with mean +0.07 and std 0.47 on a
+standard error of 0.52, with 2.4% above two standard errors and 0.9%
+below, which is what that normal gives — no pair has an edge the reversal
+explains and none has one it does not. The z-score does not size the
+hedge: the on-day loading is 0.16 at every |z|, and what rises with |z| is
+the reversal portfolio's own return on those days, −2.9 bps a day when
+spreads are narrow and +11.9 when they are wide, so a hedge sized at the
+entry z-score is the gated hedge again and one that tracks |z| is worse on
+both sides (gross +0.60% to −0.39%, net −0.72). A 5-day vol scale arrives
+sooner, at a lag of 3 days against 7, and overshoots more, 4.44 on 10 April
+2025 against 2.26, and its gross Sharpe is +0.34 because the bet it adds
+to the hedge was paid on that one day's sign, at a kurtosis of 36.
 
 ### The volatility sleeve
 

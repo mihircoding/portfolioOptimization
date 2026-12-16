@@ -1239,16 +1239,227 @@ it is meant to track is a property of the move that has not.
 ### What this does not model
 
 The gated hedge is sized once a month on a 250-day window and is not a different hedge on the day
-the pair enters; a hedge that enters at the pair's own entry z-score, bigger for a wider
+the pair enters; ~~a hedge that enters at the pair's own entry z-score, bigger for a wider
 divergence, would be the version that follows the on-day loading inside the position rather than
-across it. The on-day ledger above is ex post: it says the pair's return while on is the
-cross-section's reversal, which is the disjoint section's finding on the P&L and not a reason the
-hedge should be smaller, since a hedge that leaves the loading in to keep the return is not a
-hedge. The scale was one window, 21 over 250 days; a scale on the day's own move is not possible
-without the day, and a scale on 5 days would arrive sooner and overshoot more. Nothing here moves
-the net: the raw book was +0.01, every hedge this project has run has made it worse, and the one
-that hedges what the pair is actually loaded with while it is loaded costs 2.5% in tickets and two
-thirds of the gross.
+across it.~~ (Run in the next section: the on-day loading is 0.16 at every |z|; what a wider
+divergence carries is a bigger factor return, not a bigger loading, so a hedge sized at entry is
+this one again and a hedge that tracks |z| is worse on both sides.) The on-day ledger above is ex
+post: it says the pair's return while on is the cross-section's reversal, which is the disjoint
+section's finding on the P&L and not a reason the hedge should be smaller, since a hedge that
+leaves the loading in to keep the return is not a hedge. The scale was one window, 21 over 250
+days; a scale on the day's own move is not possible without the day, and a scale on 5 days would
+arrive sooner and overshoot more. Nothing here moves the net: the raw book was +0.01, every hedge
+this project has run has made it worse, and the one that hedges what the pair is actually loaded
+with while it is loaded costs 2.5% in tickets and two thirds of the gross.
+
+## Write the on-day ledger pair by pair and size the hedge on the z-score, and find the hedge takes a level and the z-score times the factor
+
+Reproduce with: `python -m sleeves.statarb.entry_hedge_study` (reads the scan and the universe tape
+from `results/` and `data/`; every pair's P&L and z-score is computed once, a draw is a column
+selection, about three minutes). Output: `results/entry_hedge_study.json`.
+
+The last section's gated hedge, sized on the days the pair is on, hedged — correlation +0.07 with
+the reversal portfolio, vol 0.113% against 0.117% — and took two thirds of the gross with it, +1.64%
+to +0.60% over the span, because the reversal portfolio made +7.48% weighted by the share of pairs
+on and −3.51% on the flat share. It closed on three things it had not run. That ledger was at the
+book level; pair by pair, on the days each pair is on, it would say which pairs have any return
+left once the reversal is taken out and how much of the gross sits in how few of them. The hedge
+was sized once a month on a 250-day window and was not a different hedge on the day the pair
+entered, so a hedge that enters at the pair's own entry z-score, bigger for a wider divergence, was
+named as the one that would follow the loading inside the position. And the vol scale was one
+window, 21 days, and arrived the day after the day it was for; a scale on 5 days would arrive sooner
+and overshoot more. All three run here in the disjoint study's random sequence on the same cache,
+so the raw, always-on, gated-conditional and 21-day-scaled arms are the last section's to the digit
+on every column (gross +0.169726, +0.206333, +0.095507 and +0.005256, net −0.351968 and −0.526605,
+tickets 2.5234%, both here and in `position_hedge_study.json`), which is the check on the harness.
+
+The ledger. For every pair in a draw, on the 944 days from 28 March 2022, the gross P&L is split
+into the part the gated conditional hedge takes — the trailing on-day beta times the factor, on the
+days the pair is on — and the residual, which is what that arm trades, so the fifty ledgers add up
+to the arm. Per pair there is a sum of each and a Sharpe of the daily gross and the daily residual
+on the same days; the standard error of a Sharpe on 944 days is √(252/944) = 0.52, so two standard
+errors is 1.03. The same ledger is written once over all 4,950 pairs so the pairs can be named. The
+shapes. A pair's z-score is known the day before its position is, so the hedge on day t can be
+shaped by |z[t−1]|: `entry_shape` is |z| on the day the position was taken over the entry threshold
+2.0, carried through the position (a pair enters at 2.38 on average, a shape of 1.21), and
+`tracked_shape` is |z[t−1]| over 2.0 on every day the pair is on, which shrinks as the spread closes
+toward the exit at 0.5 (0.83 on average). Each shape multiplies the factor into a shaped regressor,
+the beta is fit on that regressor on the on-days inside the same 250-day window, refit monthly, and
+the hedge is minus that beta times the shape times the factor, gated and charged as before. The
+pooled on-day loading by |z| bin is the ex post check on whether a wider divergence carries a
+bigger loading at all. The scales are the last section's always-on vol-scaled hedge with the
+factor's 5-day and 10-day vol over its 250-day vol in place of the 21-day.
+
+Seven predictions, written first. The hedge explains 50–75% of a draw's gross summed over the
+on-days, the per-pair residual Sharpe averages within 0.10 of zero, and the share of pairs above
++1.03 is under 10% and within 5 points of the share below −1.03. The top 5 of 50 pairs hold over
+40% of the positive gross, the residual's top-5 share is within 10 points of it, and the rank
+correlation between gross and residual Sharpe across the fifty is above +0.6. On the whole scan the
+same, and the raw top decile keeps under half its Sharpe in the residual. The pooled on-day beta at
+|z| > 2.5 is at least 1.5 times the beta at |z| in (0.5, 1.5]. The entry-sized hedge is the gate
+again: loading within 10%, correlation within 0.10 of zero, gross Sharpe within 0.05, tickets within
+10%. The tracked hedge pays 15% more tickets, has a lower gross Sharpe than the gate's and a loud-day
+share of squared P&L under 13%. The 5-day scale is above the 21-day's 1.77 on 9 April 2025, 9 April
+is the worst day in at least as many 5-day draws as 21-day ones, the 10-day sits between, and the
+5-day arm's gross Sharpe is under the 21-day's +0.01 with a kurtosis over 3.8. Two held, the first
+and the fifth. Five failed: the second by 0.2 points on its first clause, the third, fourth, sixth
+and seventh on a clause each, and the three clauses that failed are the section.
+
+### The hedge takes a level, not a ranking
+
+```
+                                        random draws, 50 pairs, 944 days          whole scan, 4,950 pairs
+                                        gross       explained    residual         gross       residual
+   sum over the span (book units)      +1.73%       +1.12%       +0.62%          +1.65%       +0.56%
+     5th-95th pct across draws      -3.5 / +7.1   +0.1 / +2.2  -4.5 / +5.6
+   pairs with a positive sum            56%            -           54%             55%          53%
+   top 5 pairs' share of the positive   40%            -           41%
+   pairs for half the positive sum      7.5            -           7.2             657          631
+   per-pair Sharpe, mean +/- std    +0.08 +/- 0.47     -      +0.05 +/- 0.48   +0.07 +/- 0.47  +0.05 +/- 0.48
+   share above +1.03 (2 SE)            2.5%            -           2.4%            2.4%         2.3%
+   share below -1.03                    0.9%            -           1.1%            0.9%         1.0%
+   Spearman, gross vs residual Sharpe              +0.97                                 +0.98
+```
+
+The first prediction held on every clause and the ledger adds up: +1.73% of gross summed over the
+on-days is +1.12% the hedge takes and +0.62% it leaves, 64%, the whole scan says 66%, and the +0.60%
+the gated arm compounded to in the last section is the residual. What the draws disagree about is
+the residual: across 200 draws the explained part runs from +0.08% to +2.22% and the residual from
+−4.5% to +5.6%, so the thing fifty random pairs share is the reversal, at 0.15 of a trade that made
++7.48% on the days they were in, and the thing that makes one draw +7% and another −3.5% is the
+names. Then the second and third predictions failed, and on the clause that matters. The hedge takes
+a level and leaves the ranking where it was: the rank correlation between a pair's gross Sharpe and
+its residual Sharpe is +0.97 inside a draw and +0.98 across the scan, the top decile of the scan by
+raw Sharpe averages +0.92 raw and +0.90 residual (the prediction had it keeping under half), the
+bottom decile −0.74 and −0.77. The explained part is the same 0.15 of the same factor for nearly
+every pair — the cross-sectional std of the on-day beta is 0.10 around 0.15, and the factor's sum
+over the span is one number — so it shifts every pair's mean by about the same amount and the order
+does not move. The concentration does not move either: five pairs hold 40% of the positive gross
+and 41% of the positive residual, 7.5 pairs hold half of one and 7.2 half of the other, which is
+0.2 points under the second prediction's 40%.
+
+And there is no edge to find on either side of the hedge. The per-pair Sharpes are a normal with
+mean +0.07 and std 0.47 on a standard error of 0.52: a normal with that mean and std puts 2.1% of
+pairs above +1.03 and 0.9% below −1.03, and the scan has 2.4% and 0.9% raw, 2.3% and 1.0% residual.
+The 23% of the top decile still above two standard errors after the hedge are the right tail of
+that normal, not a list. The ten pairs with the most residual left are BAC–GM (+1.76), HD–UNP
+(+1.65), F–TSLA (+1.62, from +1.27 raw on an on-day beta of −0.50, the one pair the hedge helped),
+COP–MET (+1.60) and four more pairs of COP against consumer names at +1.48 to +1.58, every one of
+them within 0.35 of its raw; the ten with the least are AMT–CAT (−1.71), AMGN–DIS (−1.52) and
+LIN–WFC (−1.43). The dispersion of per-pair Sharpes, 0.47, is under what 944 days of noise alone
+would give, 0.52, since the pairs share the factor. A pair's rank on this span is its own noise, and
+the reversal hedge, which takes two thirds of the book's return, changes it by nothing.
+
+### The z-score times the factor and does not size the hedge
+
+```
+                                    gated, cond.  sized at entry |z|  tracking |z|
+   random draws, 944 days          (last section)
+   shape (mean on on-days)              1.00          1.21             0.83
+   beta on the shaped regressor         0.148         0.124            0.158
+   loading = beta x shape               0.148         0.149            0.131
+   daily vol                           0.113%        0.114%           0.117%
+   gross return (span)                 +0.60%        +0.45%           -0.39%
+   net return (span)                   -3.51%        -3.64%           -4.95%
+   gross Sharpe (mean)                 +0.10         +0.07            -0.05
+   net Sharpe (mean)                   -0.53         -0.54            -0.72
+   corr with reversal decile           +0.07         +0.09            +0.18
+   corr, factor's loudest 5% of days   +0.22         +0.29            +0.39
+   loud days' share of squared P&L      13%           14%              16%
+   excess kurtosis                      1.7           1.8              2.5
+   worst day = 3 Apr 2025               26%           36%              54%
+   hedge tickets (span)                 2.52%         2.51%            3.04%
+
+   pooled on-days by |z| the day before      0.5-1.5      1.5-2.5      over 2.5
+   share of on-days                            44%          46%          10%
+   ex post beta on the factor                 0.162        0.170        0.161
+   factor's mean return, bps a day            -2.9         +4.0        +11.9
+   pair's mean gross, bps a day               +0.15        +0.45        +1.20
+   = explained + residual                 -0.47 + 0.62  +0.68 - 0.23  +1.92 - 0.72
+```
+
+The fourth prediction failed flat. The on-day beta on the factor is 0.162 on the pair-days with
+|z| between 0.5 and 1.5, 0.170 between 1.5 and 2.5 and 0.161 above 2.5, a ratio of 0.99 where the
+prediction wanted 1.5: a spread two and a half sigma from its mean is loaded on the reversal
+portfolio exactly as much as a spread half a sigma from it. What rises with |z| is the other factor
+in the product. The reversal portfolio's own return on the pair-days in each bin is −2.9, +4.0 and
++11.9 bps a day, against +4.2 on the span, and the pair's gross on those days is +0.15, +0.45 and
++1.20: the pair earns eight times as much a day when it is wide, and it earns it because the
+cross-section's reversal pays most on the days the most spreads are wide, at the same loading. The
+last section's "+7.48% weighted by the share of pairs on" is this seen through z. So the pair's
+z-score is a timing signal for the factor and not a sizing signal for the hedge, and the two shaped
+hedges show the two sides of that. Sized at entry, the shape averages 1.21, the refit beta comes
+down to 0.124 and the loading is 0.149 against the gate's 0.148, with a pair-day correlation of
++0.99 between the two betas: the fifth prediction held on every clause (correlation +0.09, gross
+Sharpe +0.07 against +0.10, tickets 2.51% against 2.52%), and the hedge is the gate at a different
+spelling. Tracking |z| through the position, the hedge is largest on the wide days, where the factor
+pays +11.9 bps and the pair's residual after the loading is −0.72, and smallest on the narrow days,
+where the factor loses 2.9 bps and being short it would have paid +0.62; it takes the gross from
++0.60% to −0.39%, the correlation with the portfolio back to +0.18 and the loud-day correlation to
++0.39, pays 3.04% in tickets for a shape that changes every day (the sixth prediction's first two
+clauses) and raises the loud days' share of squared P&L to 16% where the third clause had it under
+13%, since the loud days land at random inside a position and a hedge at 0.83 of the loading on
+most of them is under-hedged on most of them. Net −0.72, the worst of any arm this project has run.
+
+### Five days arrive sooner, and the sign of the overshoot is a day's
+
+```
+                                        5-day scale   10-day scale   21-day scale (last section)
+   random draws, 944 days, always on
+   scale on 3 Apr / 9 Apr / 10 Apr 2025  1.32/2.72/4.44  1.35/1.93/3.08  1.52/1.77/2.26
+   scale's range on the span             0.10 - 4.44     0.13 - 3.17     0.37 - 2.29
+   peak corr with |factor|, at a lag of  +0.49, 3 days   +0.40, 6 days   +0.31, 7 days
+   gross return (span)                     +2.80%          +0.21%          -0.03%
+   gross Sharpe (mean)                     +0.34           +0.04           +0.01
+     without 9-10 April 2025               +0.46           +0.07           +0.06
+   net Sharpe (mean)                       -0.23           -0.53           -0.53
+   daily vol                              0.143%          0.128%          0.126%
+   excess kurtosis                         36.0             6.2             3.8
+   worst day = 9 Apr 2025                  100%             82%             66%
+   best day = 10 Apr 2025                   96%             70%             12%
+   hedge tickets (span)                    3.17%           2.62%           2.38%
+   the scale's own bet, -0.079 (s-1) f    +1.31%          -1.26%          -1.36%
+     Sharpe                                +0.23           -0.31           -0.41
+     by year, 2022 to 2025            +0.48 +0.21 -0.15 +0.76   all four negative   all four negative
+   factor's mean when s > 1.5 / s < 0.7  +1.7 / +3.7 bps  +11.1 / -9.7    +18.1 / -5.9
+```
+
+The seventh prediction held on four clauses and failed on the one that was the point. A 5-day scale
+does arrive sooner: its correlation with |factor| peaks at a lag of 3 days against 7 for the 21-day,
+and it does overshoot more, 2.72 on 9 April 2025 against 1.77 and 4.44 on 10 April against 2.26, so
+9 April is the worst day in every 5-day draw, the 10-day's 82% between, and the kurtosis is 36. But
+the gross Sharpe is +0.34, not under +0.01, and it is +0.46 without the two April days, the best of
+any arm in the project on the number alone. The scale adds a position of −0.079 (s − 1) in the
+factor to the always-on hedge, which is a bet on the factor's return from its own trailing vol, and
+the 21-day bet lost 1.36% over the span, 0.19% to 0.62% in every year, because it enlarges the hedge
+on days the factor averages +18 bps and shrinks it on days it averages −6: a loud three weeks is
+followed by more reversal, and the scale shorts more of it. The 10-day bet is the same, −1.26%. The
+5-day bet made +1.31%, +1.71% without April, on a correlation of −0.02 between the scale and the
+factor's return, and on its 86 days above 1.5 the factor averaged +1.7 bps against +3.7 on the 408
+below 0.7 — not a pattern, a different set of days with a different mean. Its Sharpe without April,
++0.49, is one standard error on 944 days; the net is −0.23 on 3.17% of tickets, still 0.24 under the
+raw book; and the day it is built around, 10 April, is the day after the day the 21-day scale was
+built around, when the factor gave back 5.2% of its 13.4% and a hedge at 4.44 times its size was
+short it. A scale that arrives a day late loses on the day it was for; a scale that arrives sooner
+is a bet on the next day's sign at four times the size, and the sign it got is not knowledge.
+
+### What this does not model
+
+The per-pair ledger says the hedge moves no pair's rank and the tails are a normal's; what it does
+not say is whether the same 4,950 ranks hold from one half of the span to the other, which is the
+walk-forward section's question on this span and the next thing to read before any pair is called
+better than another. The loading-by-z table is a timing signal the sleeve has not traded: the
+reversal portfolio's own return is −2.9 bps a day when the book's spreads are narrow and +11.9 when
+they are wide, so the cross-section's dispersion of z-scores, the share of pairs beyond 2.5 the day
+before, is a forecast of the factor that the pairs book is a noisy and expensive version of, and a
+position in the portfolio itself on that signal, with its 0.50 of turnover a day charged, would say
+whether there is a trade in it. The shapes were |z| over 2.0 and the beta refit on the shaped
+regressor; a shape on the position's age, which is what the exit threshold makes |z| a proxy for,
+is not run and would say the same thing by the flat loading. The scale windows are three, and no
+window is a forecast; a scale that only ever shrinks the hedge, never enlarges it, would keep the
+quiet days' saving without the loud days' bet, and that is a different question from the one asked
+here. Nothing here moves the net: the raw book was +0.01 and every hedge this project has run has
+made it worse, the best of them, the 5-day scale at −0.23, on one day's sign.
 
 ## Stretch goals
 
