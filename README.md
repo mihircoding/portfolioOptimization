@@ -351,11 +351,11 @@ window contains no 2008 and no March 2020, which inflates the volatility sleeve'
 Sharpe by 0.55 — all of it in the risk, almost none in the return the optimizer
 actually acted on.
 
-496 tests.
+504 tests.
 
 ```bash
 pip install -r requirements.txt
-python -m pytest -q                 # 496 passed
+python -m pytest -q                 # 518 passed
 
 # all of it together
 python multi_strategy.py            # allocate across the sleeves, the headline result
@@ -396,6 +396,7 @@ python -m sleeves.volcarry.sticky_study   # sticky strike proper, and a limit on
 python -m sleeves.volcarry.boundary_study # the plain boundary where the data ends, a cap that may rise, a band on every gap
 python -m sleeves.volcarry.spread_cost_study # a vol spread on every re-mark of the hedge vol, and the band at 6- and 12-month blocks
 python -m sleeves.volcarry.remark_threshold_study # charge a re-mark only when it moves the hedge; the sale's spread on the same scale; the plain bootstrap
+python -m sleeves.volcarry.stock_cost_study # the stock a re-mark trades at 1 and 5 bps beside the vol charge; the held arm on the plain vols; the band at a block of two
 python sleeves/volcarry/ssvi_study.py     # one arbitrage-free surface, not six smiles
 python sleeves/volcarry/arbitrage_study.py # butterfly and calendar checks on real quotes
 
@@ -639,6 +640,31 @@ section said would give the same band gives a wider one, 0.152 against
 inside the 95% band, because the gap's months anti-correlate at lag one
 and a block keeps the month that gives back with the month that took;
 that sentence is struck too.
+The cost that had been "next" for three sections is the stock a re-mark
+trades, the delta move it implies times spot times the basis points the
+first study charged every share, and the section after charges it through
+`delta_hedge()` on all five arms. A hundredth of a vol point on the mark is
+ten basis points on that stock: the shipped arm's re-marks trade 0.0008 a
+month per bp, and the 0.011 vol points its edge survived is 10.9 bps on it,
+so the 0.10 the sale pays was 99 bps charged on a desk that pays 1 to 5.
+The sticky arms trade 2% more stock than the sold-at hedge (2.37 shares a
+month against 2.32), less than their re-marks trade on their own because
+the re-mark's trade and the spot's partly cancel, so the edge is gone at
+18 bps on the mean and on the Sharpe, a point past the 17 at which the
+sleeve's own mean is zero: the stock cost is the sleeve's and cannot pick
+between hedges, where the vol charge picked between them at 0.011 and the
+sale survived 3.12. At 1 and 2 bps the band on the gap still clears zero;
+at 5 it holds it, with the shipped arm ahead in 92% of draws. The cost
+lands on the months that stay at the strike, not the loud ones: March 2020
+trades 1.7 shares against 2.4 and the spike months pay 0.79 of the rest,
+because a crash takes the call away from the strike and the hedge stops
+trading. The held arm run on the plain vols, where no cap holds the mark,
+re-marks on 5 days a month instead of 20 and is the plain arm on every
+line (Sharpe 2.169 against 2.166) including March 2020 at -3.28, so a
+threshold under 0.05 does not replace the cap; and the band at a block of
+two is 0.135 wide, within 0.003 of the block-3 band's 0.132, so the
+narrowing from the plain 0.152 is a lag-one effect in place by a block of
+two.
 
 That P&L series is what `multi_strategy.py` allocates, and the March 2020 number
 is the one section 4 of RESULTS.md is about.
