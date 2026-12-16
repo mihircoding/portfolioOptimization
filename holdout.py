@@ -1,12 +1,13 @@
 """Thirteen months nothing in multi_strategy.py has seen.
 
-Usage:  python holdout.py              (everything, sections 19-28)
+Usage:  python holdout.py              (everything, sections 19-29)
         python holdout.py --estimator  (section 23 only, written beside the rest)
         python holdout.py --age        (section 24 only, written beside the rest)
         python holdout.py --month      (section 25 only, written beside the rest)
         python holdout.py --stress-2008  (section 26 only, written beside the rest)
         python holdout.py --second-loss  (section 27 only, written beside the rest)
         python holdout.py --confirm      (section 28 only, written beside the rest)
+        python holdout.py --size-gate    (section 29 only, written beside the rest)
 Verify with:  pytest tests/test_holdout.py
 
 Every section of multi_strategy.py ends in November 2024, because that is
@@ -58,7 +59,8 @@ from multi_strategy import (BETA_WINDOW_MONTHS, LEVERAGE_CAP, LOOKBACK_MONTHS, M
                             level_from_first_months_std, max_drawdown,
                             performance, statarb_monthly, statarb_trailing_vol, trailing_rms_vol,
                             trailing_vol, vol_targeted, volcarry_monthly, wait_for_second_loss,
-                            wait_for_estimate_rise, defer_cut, xsmom_monthly)
+                            wait_for_estimate_rise, defer_cut, wait_for_large_losses, defer_cut_months,
+                            xsmom_monthly)
 
 START = "2007-01-01"
 HOLDOUT_END = "2026-01-31"        # one month past 2025 so December's option has its 21 days
@@ -2563,6 +2565,17 @@ def confirmation_sweep(volcarry: pd.Series, spans=SECOND_LOSS_SPANS, run=LOSS_RU
        estimate gate goes the same way as the deferral in 2020 and on the
        holdout at ten cells of twelve or more.
     """
+    header = {"losses": losses, "rises": rises, "cap": cap, "target": target, "arms": list(CONFIRM_ARMS)}
+    return _rules_sweep(volcarry, spans, run, windows, estimators, cap, target, header,
+                        lambda full, own: _arms(full, own, cap, losses, rises))
+
+
+def _rules_sweep(volcarry: pd.Series, spans, run, windows, estimators: dict | None, cap: float,
+                 target: float, header: dict, arms_fn) -> dict:
+    """confirmation_sweep's loop with the arms handed in: `arms_fn(full, own)`
+    returns the arms on one frame, the first of them the sized row, each a
+    frame of leverage, open and refused on the frame's months. Section 29
+    runs six arms through it; section 28's four come back to the digit."""
     estimators = loss_run_estimators() if estimators is None else estimators
     full = volcarry.copy()
     full.index = full.index.to_period("M").to_timestamp("M")
@@ -2571,8 +2584,7 @@ def confirmation_sweep(volcarry: pd.Series, spans=SECOND_LOSS_SPANS, run=LOSS_RU
     run_label = spans[0][0]
     if not all(m in full.loc[spans[0][1]:spans[0][2]].index for m in run_idx):
         raise ValueError(f"the run {run} is read inside the first span, {run_label}")
-    out = {"losses": losses, "rises": rises, "cap": cap, "target": target, "arms": list(CONFIRM_ARMS),
-           "run": list(run), "after": f"{after:%Y-%m}", "run_span": run_label, "spans": {}, "tape": {}}
+    out = {**header, "run": list(run), "after": f"{after:%Y-%m}", "run_span": run_label, "spans": {}, "tape": {}}
     for label, start, end in spans:
         start = HOLDOUT_FROM if start is None else start
         raw_span = full.loc[start:end]
@@ -2589,7 +2601,7 @@ def confirmation_sweep(volcarry: pd.Series, spans=SECOND_LOSS_SPANS, run=LOSS_RU
                          estimator_kwargs=kwargs or None)["volcarry"]
             if own.index[0] > run_idx[0]:
                 raise ValueError(f"the {window}-month frame starts {own.index[0]:%Y-%m}, after the run")
-            arms = _arms(full, own, cap, losses, rises)
+            arms = arms_fn(full, own)
             sized = arms["sized"]["leverage"]
             # the whole frame: how often each rule refuses, how often and how
             # far it holds the sleeve above the estimator
@@ -2605,6 +2617,13 @@ def confirmation_sweep(volcarry: pd.Series, spans=SECOND_LOSS_SPANS, run=LOSS_RU
                              "longest_hold": int(_longest_run(ratio.to_numpy() > 1 + 1e-12)),
                              **performance(own["raw"] * g["leverage"]),
                              "max_drawdown": max_drawdown(own["raw"] * g["leverage"])}
+                if "large_loss" in g.columns:
+                    # section 29's gate on the size of the loss: which months
+                    # were large on this row's estimate, and which it opened into
+                    tape[arm]["large_losses"] = int(g["large_loss"].sum())
+                    tape[arm]["share_large_loss"] = float(g["large_loss"].mean())
+                    tape[arm]["share_loss"] = float((own["raw"] < 0).mean())
+                    tape[arm]["open_months"] = [f"{t:%Y-%m}" for t in g.index[g["open"]]]
             out["tape"][str(window)][name] = tape
             for label, start, end in spans:
                 start = HOLDOUT_FROM if start is None else start
@@ -3109,6 +3128,627 @@ def print_confirmation(sweep: dict, alloc: dict, seeds: dict, v: dict) -> None:
           f"over 36's {v['common_drawdown_120_over_36']:.2f}, in 1.2-1.4: {v['common_drawdown_120_deeper_by_20_to_40pct']}")
 
 
+# ---------- section 29: a gate on the size of the loss, a cut deferred two months, and the allocator on sleeves at unit trailing vol ----------
+
+# an ordinary month of the estimate: one estimator-sigma month
+SIZE_GATE_SIGMAS = 1.0
+# the second deferral waits this many months before a cut is taken
+DEFER_MONTHS = 2
+# section 28's four arms, then the gate on the size and the two-month deferral
+SIZE_ARMS = CONFIRM_ARMS + ("size", "deferred2")
+# the sleeves at unit trailing vol: the shipped sizing with no cap, every
+# sleeve scaled to the same forecast vol so a dollar of each carries the
+# same ex-ante risk; shown at the target, which is the same book
+UNIT_VOL_NAME = "unit trailing vol"
+
+
+def _six_arms(full: pd.Series, own: pd.DataFrame, cap: float, losses: int, rises: int,
+              sigmas: float, defer_months: int) -> dict:
+    """Section 28's four arms on one frame, then the gate on the size of
+    the loss and the cut deferred `defer_months`."""
+    arms = _arms(full, own, cap, losses, rises)
+    sized = arms["sized"]["leverage"]
+    arms["size"] = wait_for_large_losses(own["raw"], own["vol"], sized, losses, sigmas)
+    arms["deferred2"] = defer_cut_months(sized, defer_months)
+    return arms
+
+
+def size_gate_sweep(volcarry: pd.Series, spans=SECOND_LOSS_SPANS, run=LOSS_RUN,
+                    windows=SECOND_LOSS_WINDOWS, estimators: dict | None = None,
+                    losses: int = SECOND_LOSS, rises: int = CONFIRM_RISES, sigmas: float = SIZE_GATE_SIGMAS,
+                    defer_months: int = DEFER_MONTHS, cap: float = KEPT_MEAN[0][2],
+                    target: float = KEPT_MEAN[0][1]) -> dict:
+    """Section 28 found a ratchet is what every refusal becomes and closed
+    on two rules it had not run. The gate on the size of the loss - a cut
+    passes only after two months that each cost more than an ordinary
+    month of the estimate, one estimator-sigma month - which it said "is
+    the one gate on the tape that would not have opened into March 2022
+    on a basis point and six." And the deferral of two months, "the rule
+    that would have run November 2008 at September's leverage too." Both
+    run beside section 28's four arms on the same six rows, two frames and
+    four spans, 2008 month by month and 2020, 2022 and the holdout, and the
+    whole frame read as section 28 read it: how often each rule opens, how
+    long it holds the sleeve above the estimator and how far. Section 28's
+    four arms come back to the digit before anything new is read.
+
+    Written before it ran:
+
+    1. The size gate is the sign gate in 2008. Two large losses are two
+       losses, and from the frame's start to September 2008 the tape has no
+       two losses in a row of any size, so both gates are closed from the
+       same month and pass the same re-levers: the leverage into September
+       and into October is the sign gate's to the digit at all twelve
+       cells. September and October each cost more than an estimator-sigma
+       month on every row, so the gate opens into November and December
+       and the leverage into both is the sized row's to the digit at eleven
+       cells of twelve or more, and the net of cutting, the year's Sharpe
+       and the drawdown are the sign gate's to the digit at eleven or more.
+    2. The gate does not open into March 2020 at any cell - January 2020's
+       -0.11% is under an estimator-sigma month at any leverage the cap
+       allows, 10% / 10x / root 12 is 0.29% - so it holds what the sleeve has
+       carried since its last pair of large losses: above the sized row at
+       every sizing cell, at the cap on the 6-month sample std, the October
+       2018 ask the sign gate carried to February 2020, so March 2020 costs
+       that row -25% or worse; its 2020 Sharpe is below the sign gate's at
+       eight sizing cells of ten or more and its 2020 drawdown is the
+       deepest of the six arms at every cell. On the holdout it never opens,
+       so into April 2025 it is at or above the sign gate at every cell and
+       at the cap at two or more, the April loss is at or below the sign
+       gate's at every cell, and the holdout Sharpe is the raw +1.29 to the
+       digit at ten cells or more. It does not open into March 2022 at any
+       cell, and every 2022 row is within 0.10 of the raw +1.09.
+    3. On the whole frame the gate opens into under 3% of months at every
+       cell - its pairs are a subset of the sign gate's eleven, with
+       November and December 2008 and April 2020 in it at eleven cells or
+       more and August 2007, March 2020, March 2022 and September 2024 in
+       it nowhere - and holds the sleeve above the estimator in 70% of
+       months or more at nine cells of twelve, above the sign gate's share
+       at every cell; its longest hold is 30 months or more at every cell,
+       the most it runs over the estimator is above 4.0 at some cell where
+       the sign gate's most was 3.9, and the frame's Sharpe is within 0.15
+       of the sized row's at every cell with the vol 10% to 60% higher.
+    4. The two-month deferral takes October and November 2008 at
+       September's leverage to the digit at every cell and December at the
+       sized row's to the digit at every cell, so it saves nothing over the
+       run and its net of cutting is minus the sized row's give-back
+       exactly: below the one-month deferral's and above the sign gate's at
+       every sizing cell, and its 2008 Sharpe is below the one-month
+       deferral's at nine sizing cells of ten or more.
+    5. In 2020 the second refusal buys April, the recovery, at every row:
+       on the eight rows where the ask into March was the first, the ask
+       into April is the second and is refused, and on the two sample-std
+       rows the ask into April is the first; so the cut after March is
+       refused at all twelve cells, the two-month deferral's 2020 Sharpe is
+       above the one-month deferral's at every sizing cell and above the
+       sized row's at eight of ten or more. On the holdout the cut after
+       April 2025 is refused into May and June, April is the sized row's to
+       the digit at every cell, and the holdout Sharpe is at or above the
+       one-month deferral's at every sizing cell.
+    6. On the whole frame the two-month deferral holds the sleeve above
+       the estimator in 30% to 50% of months at every cell, above the
+       one-month deferral's share and under the sign gate's at every cell;
+       its longest hold is two at every cell, its mean over the estimator
+       under 1.10, and the most it runs over the estimator is at or above
+       the one-month deferral's at every cell and under 3.0.
+    """
+    header = {"losses": losses, "rises": rises, "sigmas": sigmas, "defer_months": defer_months,
+              "cap": cap, "target": target, "arms": list(SIZE_ARMS)}
+    return _rules_sweep(volcarry, spans, run, windows, estimators, cap, target, header,
+                        lambda full, own: _six_arms(full, own, cap, losses, rises, sigmas, defer_months))
+
+
+def _paths_counting_refusals(panel: pd.DataFrame, lookback: int) -> tuple:
+    """walk_forward_paths, with a tangency solve the solver refuses counted
+    and left out of that scheme's month instead of raised: the month's
+    return and weights are NaN for that scheme. Where nothing is refused
+    the paths and the weights are walk_forward_paths' to the digit."""
+    schemes = allocators()
+    rows, held, dates = [], [], []
+    refused = {name: 0 for name in schemes}
+    for i in range(lookback, len(panel)):
+        mu, cov = estimate(panel.iloc[i - lookback:i])
+        nxt = panel.iloc[i].to_numpy(dtype=float)
+        row, weights = {}, {}
+        for name, fn in schemes.items():
+            try:
+                w = np.asarray(fn(mu, cov), dtype=float)
+            except RuntimeError:
+                # SLSQP on the runner's scipy can stop a max-Sharpe solve
+                # with "inequality constraints incompatible"; the window is
+                # counted against the scheme and left out
+                refused[name] += 1
+                row[name] = float("nan")
+                weights[name] = dict(zip(panel.columns, [float("nan")] * len(panel.columns)))
+                continue
+            row[name] = float(w @ nxt)
+            weights[name] = dict(zip(panel.columns, w.round(4)))
+        rows.append(row)
+        held.append(weights)
+        dates.append(panel.index[i])
+    return pd.DataFrame(rows, index=dates), pd.Series(held, index=dates), refused
+
+
+def _weights_of(held: pd.Series, scheme: str, columns) -> pd.DataFrame:
+    return pd.DataFrame([h[scheme] for h in held], index=held.index)[columns]
+
+
+def normalised_allocator_study(volcarry: pd.Series, seed: int = LEVEL_SEED_MONTHS, lookbacks=LEVELS_LOOKBACKS,
+                               target: float = KEPT_MEAN[0][1], cap: float = KEPT_MEAN[0][2],
+                               holdout_from: str = HOLDOUT_FROM, shipped_cap: float = LEVERAGE_CAP,
+                               window: int = VOL_WINDOW_MONTHS, beta_window: int = BETA_WINDOW_MONTHS) -> dict:
+    """Section 28 found min variance and HRP budget in dollars, so a sleeve
+    at a constant level moves their mix while inverse vol and risk parity
+    hand the unsized mix back, and closed by saying the claim was the
+    algebra and the mix. Section 11's result - 1/N first once every sleeve
+    is levered to the same risk - was read on sleeves sized by trailing
+    estimates, which is a sizing the budget sees too. This runs every rule
+    on a fourth panel beside section 28's three: the sleeves at unit
+    trailing vol, the shipped sizing with the cap off, every sleeve scaled
+    to the same forecast vol so that a dollar of each carries the same
+    ex-ante variance and the dollar budget is a risk budget; shown at the
+    target, which is the same book, since every rule here is invariant to
+    a common scalar (checked: the weights at a target of 1.0 are the weights
+    at 10%). Same months, same lookbacks; each rule's weights on the panel,
+    its exposure to the raw sleeves - weight times that month's leverage -
+    and the exposure mix against the weights it put on the sleeves unsized,
+    against its mix on the levels panel, and against its mix under the cap.
+    Section 28's three panels come back to the digit.
+
+    Written before it ran:
+
+    7. On the sleeves at unit trailing vol min variance and HRP put under
+       25% of the book on the vol sleeve and over 40% on the pairs book at
+       both lookbacks, because the vol sleeve's 36-month std under-forecast
+       its vol most - the cap bound in every holdout month and the sleeve
+       delivered 14.7% at 5x - and their exposure mix in raw-sleeve terms
+       sits between the unsized mix and the levels mix: the mean mix is
+       within 0.15 of the unsized mean weights on every sleeve and more than
+       0.15 from the levels panel's mean mix on at least one, at both
+       lookbacks. Inverse vol and risk parity are within 0.10 of the unsized
+       weights on the mean mix and their month-by-month gap is under 0.20,
+       since the sizing moves inside the window and the levels' exactness
+       is gone.
+    8. Equal weight on the unit-vol panel is the shipped book with the cap
+       off, so its Sharpe over the traded months is below the 5x-capped
+       book's at both lookbacks and its vol at least 1.5 points higher; the
+       vol sleeve's realised vol on the panel is over 15% against the 10%
+       every sleeve was scaled to, the pairs book's under 10%.
+    """
+    market = market_monthly()
+    xsmom = beta_hedged(xsmom_monthly(), market, beta_window)["hedged"].rename("xsmom")
+    statarb = statarb_monthly()
+    statarb.index = statarb.index.to_period("M").to_timestamp("M")
+    full = volcarry.copy()
+    full.index = full.index.to_period("M").to_timestamp("M")
+    raws = {"statarb": statarb, "volcarry": full, "xsmom": xsmom}
+    levels = {n: level_from_first_months(r, seed, target, cap) for n, r in raws.items()}
+    since = max(r.index[seed] for r in raws.values())
+    raw_panel = pd.DataFrame(raws).dropna().loc[since:]
+    fr = frames(volcarry, target=target, window=window, beta_window=beta_window)
+    shipped = capped_panel(fr, shipped_cap).loc[since:]
+    unit = capped_panel(fr, np.inf).loc[since:]
+    leverage = pd.DataFrame({n: f["leverage"] for n, f in fr.items()}).loc[unit.index][raw_panel.columns]
+    lev_name, ship_name = f"first {seed} rms levels", f"shipped sizing at {shipped_cap:g}x"
+    panels = {"unsized": raw_panel, lev_name: raw_panel * pd.Series(levels), ship_name: shipped, UNIT_VOL_NAME: unit}
+    level_vec = pd.Series(levels)[raw_panel.columns]
+    # the same sleeves at a target of 1.0, literally unit vol: the weights
+    # must be the same, since nothing here sees a common scalar
+    unit_one = capped_panel(frames(volcarry, target=1.0, window=window, beta_window=beta_window), np.inf).loc[since:]
+    out = {"seed_months": seed, "target": target, "cap": cap, "shipped_cap": shipped_cap, "since": f"{since:%Y-%m}",
+           "panel_months": int(len(raw_panel)), "holdout_from": holdout_from, "levels": levels, "window": window,
+           "unit_panel": UNIT_VOL_NAME, "lookbacks": {}}
+    for lookback in lookbacks:
+        paths, held, refused = {}, {}, {}
+        for name, panel in panels.items():
+            paths[name], held[name], refused[name] = _paths_counting_refusals(panel, lookback)
+        _, held_one, refused_one = _paths_counting_refusals(unit_one, lookback)
+        traded = paths["unsized"].index
+        lev_t = leverage.loc[traded]
+        lb = {"traded_from": f"{traded[0]:%Y-%m}", "traded_months": int(len(traded)), "panels": {},
+              "solver_refusals": refused, "solver_refusals_at_unit_target": refused_one,
+              "sleeve_vols": {name: {c: performance(panels[name].loc[traded, c])["ann_vol"] for c in raw_panel.columns}
+                              for name in panels},
+              "mean_leverage": {c: float(lev_t[c].mean()) for c in lev_t},
+              "max_leverage": {c: float(lev_t[c].max()) for c in lev_t},
+              "share_cap_binds": {c: float((lev_t[c] > shipped_cap).mean()) for c in lev_t},
+              "exposures": {}}
+        for name in panels:
+            lb["panels"][name] = _scores_on(paths[name].loc[traded], holdout_from)
+        scale_gap = 0.0
+        for scheme in paths["unsized"].columns:
+            w_raw = _weights_of(held["unsized"], scheme, raw_panel.columns)
+            w_lev = _weights_of(held[lev_name], scheme, raw_panel.columns)
+            w_ship = _weights_of(held[ship_name], scheme, raw_panel.columns)
+            w_unit = _weights_of(held[UNIT_VOL_NAME], scheme, raw_panel.columns)
+            w_one = _weights_of(held_one, scheme, raw_panel.columns)
+            both = w_unit.notna().all(axis=1) & w_one.notna().all(axis=1)
+            if both.any():
+                scale_gap = max(scale_gap, float((w_unit[both] - w_one[both]).abs().to_numpy().max()))
+            mix_lev = (w_lev * level_vec).div((w_lev * level_vec).sum(axis=1), axis=0)
+            e_ship = w_ship * lev_t.clip(upper=shipped_cap)
+            mix_ship = e_ship.div(e_ship.sum(axis=1), axis=0)
+            e_unit = w_unit * lev_t
+            gross = e_unit.sum(axis=1)
+            mix_unit = e_unit.div(gross, axis=0)
+            mean_mix_unit = {c: float(mix_unit[c].mean()) for c in mix_unit}
+            mean_mix_lev = {c: float(mix_lev[c].mean()) for c in mix_lev}
+            mean_w_raw = {c: float(w_raw[c].mean()) for c in w_raw}
+
+            def gap(a, b):
+                g = (a - b).abs().to_numpy()
+                g = g[~np.isnan(g)]
+                return (float(g.max()), float(g.mean())) if len(g) else (None, None)
+
+            lb["exposures"][scheme] = {
+                "mean_weights_unit": {c: float(w_unit[c].mean()) for c in w_unit},
+                "mean_weights_unsized": mean_w_raw,
+                "mean_weights_levels": {c: float(w_lev[c].mean()) for c in w_lev},
+                "mean_weights_shipped": {c: float(w_ship[c].mean()) for c in w_ship},
+                "mean_mix_unit": mean_mix_unit, "mean_mix_levels": mean_mix_lev,
+                "mean_mix_shipped": {c: float(mix_ship[c].mean()) for c in mix_ship},
+                "mean_exposure_unit": {c: float(e_unit[c].mean()) for c in e_unit},
+                "gross_min": float(gross.min()), "gross_max": float(gross.max()), "gross_mean": float(gross.mean()),
+                "gross_range": float(gross.max() / gross.min()),
+                "mean_mix_gap_unit_vs_unsized": max(abs(mean_mix_unit[c] - mean_w_raw[c]) for c in mean_mix_unit),
+                "mean_mix_gap_unit_vs_levels": max(abs(mean_mix_unit[c] - mean_mix_lev[c]) for c in mean_mix_unit),
+                "mean_mix_gap_levels_vs_unsized": max(abs(mean_mix_lev[c] - mean_w_raw[c]) for c in mean_mix_unit)}
+            for other, m in (("unsized", w_raw), ("levels", mix_lev), ("shipped", mix_ship)):
+                mx, mn = gap(mix_unit, m)
+                lb["exposures"][scheme][f"max_gap_unit_vs_{other}"] = mx
+                lb["exposures"][scheme][f"mean_gap_unit_vs_{other}"] = mn
+        lb["unit_target_weight_gap"] = scale_gap
+        out["lookbacks"][str(lookback)] = lb
+    return out
+
+
+def size_gate_verdicts(sweep: dict, alloc: dict, saved: dict | None = None) -> dict:
+    """The eight predictions. `saved` is the results file, if it has
+    section 28, so its four arms, its tape, its three panels and its
+    levels can be checked against what was written down."""
+    spans = sweep["spans"]
+    run_label = sweep["run_span"]
+    windows = sorted(int(w) for w in spans[run_label]["windows"])
+    ests = list(spans[run_label]["windows"][str(windows[0])])
+    sizing = [e for e in ests if e != "month_flat"]
+    cells = [(w, e) for w in windows for e in ests]
+    sized_cells = [(w, e) for w in windows for e in sizing]
+    tape = sweep["tape"]
+    lbs = alloc["lookbacks"]
+    lev_name = f"first {alloc['seed_months']} rms levels"
+    ship_name = f"shipped sizing at {alloc['shipped_cap']:g}x"
+    unit = alloc["unit_panel"]
+
+    def cell(span, w, e):
+        return spans[span]["windows"][str(w)][e]
+
+    def close(a, b, tol=1e-9):
+        return a is not None and b is not None and abs(a - b) < tol
+
+    def opens(w, e):
+        return tape[str(w)][e]["size"]["open_months"]
+
+    reproduced = None
+    if saved is not None:
+        checks = {}
+        if "confirmation_sweep" in saved:
+            old = saved["confirmation_sweep"]
+            checks["section_28_four_arms"] = all(
+                close(cell(span, w, e)[arm][k], old["spans"][span]["windows"][str(w)][e][arm][k])
+                for span in spans for w, e in cells for arm in old["arms"]
+                for k in ("sharpe", "mean_leverage", "max_drawdown", "leverage_into_worst"))
+            checks["section_28_run"] = all(
+                close(a, b) for w, e in cells for arm in old["arms"]
+                for a, b in zip(cell(run_label, w, e)[arm]["leverage_into_each"] + [cell(run_label, w, e)[arm]["net_of_cutting"]],
+                                old["spans"][run_label]["windows"][str(w)][e][arm]["leverage_into_each"]
+                                + [old["spans"][run_label]["windows"][str(w)][e][arm]["net_of_cutting"]]))
+            checks["section_28_tape"] = all(
+                close(tape[str(w)][e][arm][k], old["tape"][str(w)][e][arm][k])
+                for w, e in cells for arm in old["arms"]
+                for k in ("share_open", "share_above_estimator", "max_over_sized", "mean_over_sized", "longest_hold", "sharpe"))
+        if "levels_allocator" in saved:
+            old = saved["levels_allocator"]
+            checks["section_28_three_panels"] = all(
+                close(lbs[lb]["panels"][p][part]["schemes"][s][k], old["lookbacks"][lb]["panels"][p][part]["schemes"][s][k])
+                for lb in old["lookbacks"] for p in old["lookbacks"][lb]["panels"]
+                for part in old["lookbacks"][lb]["panels"][p] for s in old["lookbacks"][lb]["panels"][p][part]["schemes"]
+                for k in ("sharpe", "ann_vol", "max_drawdown"))
+            checks["section_28_weights"] = all(
+                close(lbs[lb]["exposures"][s]["mean_weights_" + which][c], old["lookbacks"][lb]["exposures"][s]["mean_weights_" + which][c])
+                for lb in old["lookbacks"] for s in old["lookbacks"][lb]["exposures"] for which in ("unsized", "levels", "shipped")
+                for c in old["lookbacks"][lb]["exposures"][s]["mean_weights_" + which])
+            checks["section_28_levels"] = all(close(alloc["levels"][n], old["levels"][n]) for n in old["levels"])
+        if "honest_level" in saved:
+            checks["section_26_level"] = close(alloc["levels"]["volcarry"], saved["honest_level"]["level_first"])
+        reproduced = checks or None
+
+    raw = {span: spans[span]["raw"] for span in spans}
+    hold = "2025 holdout"
+    v = {"windows": windows, "estimators": ests, "arms": sweep["arms"], "sigmas": sweep["sigmas"],
+         "defer_months": sweep["defer_months"], "run": sweep["run"], "after": sweep["after"], "reproduced": reproduced,
+         "raw": raw,
+         "sharpe": {span: {w: {e: {arm: cell(span, w, e)[arm]["sharpe"] for arm in sweep["arms"]} for e in ests}
+                           for w in windows} for span in spans},
+         "run_table": {w: {e: {arm: {k: cell(run_label, w, e)[arm][k] for k in
+                                     ("leverage_into_each", "cuts_after_each_loss", "saved_over_run", "given_back_after",
+                                      "net_of_cutting", "sharpe", "max_drawdown", "over_sized_into_first")}
+                               for arm in sweep["arms"]} for e in ests} for w in windows},
+         "tape": {w: {e: {arm: {k: tape[str(w)][e][arm][k] for k in
+                                ("share_open", "share_refused", "share_above_estimator", "mean_over_sized",
+                                 "max_over_sized", "max_over_sized_month", "longest_hold", "sharpe", "ann_vol", "max_drawdown")}
+                          for arm in sweep["arms"]} for e in ests} for w in windows},
+         "size_open_months": {w: {e: opens(w, e) for e in ests} for w in windows},
+         "size_large_losses": {w: {e: {k: tape[str(w)][e]["size"][k] for k in ("large_losses", "share_large_loss", "share_loss")}
+                                   for e in ests} for w in windows},
+         "worst": {span: {w: {e: {arm: {k: cell(span, w, e)[arm][k] for k in
+                                        ("leverage_into_worst", "worst_month_return", "own_cut", "max_drawdown", "cut_after_worst_refused")}
+                                  for arm in sweep["arms"]} for e in ests} for w in windows} for span in spans if span != run_label}}
+
+    def into(span, w, e, arm):
+        return cell(span, w, e)[arm]["leverage_into_worst"]
+
+    # 1. the size gate in 2008 is the sign gate
+    v["size_into_sep_oct_is_sign_count"] = sum(
+        all(close(cell(run_label, w, e)["size"]["leverage_into_each"][i], cell(run_label, w, e)["sign"]["leverage_into_each"][i])
+            for i in (0, 1)) for w, e in cells)
+    v["size_into_nov_dec_is_sized_count"] = sum(
+        all(close(cell(run_label, w, e)["size"]["leverage_into_each"][i], cell(run_label, w, e)["sized"]["leverage_into_each"][i])
+            for i in (2, 3)) for w, e in cells)
+    v["size_2008_is_sign_count"] = sum(
+        all(close(cell(run_label, w, e)["size"][k], cell(run_label, w, e)["sign"][k]) for k in ("net_of_cutting", "sharpe", "max_drawdown"))
+        for w, e in cells)
+    v["size_2008_differs_from_sign_at"] = [f"{e} {w}" for w, e in cells if not all(
+        close(cell(run_label, w, e)["size"][k], cell(run_label, w, e)["sign"][k]) for k in ("net_of_cutting", "sharpe", "max_drawdown"))]
+    # 2. March 2020, the holdout, 2022
+    v["size_opens_into_march_2020_count"] = sum("2020-03" in opens(w, e) for w, e in cells)
+    v["size_opens_into_april_2020_count"] = sum("2020-04" in opens(w, e) for w, e in cells)
+    v["size_opens_into_march_2022_count"] = sum("2022-03" in opens(w, e) for w, e in cells)
+    v["size_into_march_above_sized_count"] = sum(into("2020", w, e, "size") > into("2020", w, e, "sized") * (1 + 1e-9) for w, e in sized_cells)
+    v["size_6mo_std_into_march_2020"] = into("2020", 6, "std", "size")
+    v["size_6mo_std_into_march_at_cap"] = bool(into("2020", 6, "std", "size") >= sweep["cap"] - 1e-9)
+    v["size_6mo_std_march_2020_return"] = cell("2020", 6, "std")["size"]["worst_month_return"]
+    v["size_6mo_std_march_2020_under_minus_25pct"] = bool(cell("2020", 6, "std")["size"]["worst_month_return"] <= -0.25)
+    v["size_2020_sharpe_below_sign_count"] = sum(cell("2020", w, e)["size"]["sharpe"] < cell("2020", w, e)["sign"]["sharpe"] for w, e in sized_cells)
+    v["size_2020_drawdown_deepest_count"] = sum(
+        all(cell("2020", w, e)["size"]["max_drawdown"] <= cell("2020", w, e)[arm]["max_drawdown"] + 1e-12 for arm in sweep["arms"])
+        for w, e in cells)
+    v["size_april_at_or_above_sign_everywhere"] = all(into(hold, w, e, "size") >= into(hold, w, e, "sign") - 1e-9 for w, e in cells)
+    v["size_april_above_sign_count"] = sum(into(hold, w, e, "size") > into(hold, w, e, "sign") * (1 + 1e-9) for w, e in cells)
+    v["size_april_at_cap_count"] = sum(into(hold, w, e, "size") >= sweep["cap"] - 1e-9 for w, e in cells)
+    v["size_april_loss_at_or_below_sign_everywhere"] = all(
+        cell(hold, w, e)["size"]["worst_month_return"] <= cell(hold, w, e)["sign"]["worst_month_return"] + 1e-12 for w, e in cells)
+    v["size_holdout_sharpe_is_raw_count"] = sum(abs(cell(hold, w, e)["size"]["sharpe"] - raw[hold]["sharpe"]) < 0.005 for w, e in cells)
+    v["size_2022_within_0.10_of_raw_everywhere"] = all(abs(cell("2022", w, e)["size"]["sharpe"] - raw["2022"]["sharpe"]) < 0.10 for w, e in cells)
+    v["april_leverage"] = {arm: {w: {e: into(hold, w, e, arm) for e in ests} for w in windows} for arm in sweep["arms"]}
+    v["march_2020_leverage"] = {arm: {w: {e: into("2020", w, e, arm) for e in ests} for w in windows} for arm in sweep["arms"]}
+    # 3. the whole frame, the size gate
+    v["size_share_open_under_3pct_everywhere"] = all(tape[str(w)][e]["size"]["share_open"] < 0.03 for w, e in cells)
+    v["size_share_open_band"] = [min(tape[str(w)][e]["size"]["share_open"] for w, e in cells),
+                                 max(tape[str(w)][e]["size"]["share_open"] for w, e in cells)]
+    v["size_opens_nov_dec_2008_apr_2020_count"] = sum(all(m in opens(w, e) for m in ("2008-11", "2008-12", "2020-04")) for w, e in cells)
+    v["size_opens_into_excluded_months_count"] = sum(any(m in opens(w, e) for m in ("2007-08", "2020-03", "2022-03", "2024-09")) for w, e in cells)
+    v["size_above_share_over_70pct_count"] = sum(tape[str(w)][e]["size"]["share_above_estimator"] >= 0.70 for w, e in cells)
+    v["size_above_share_at_or_over_sign_everywhere"] = all(
+        tape[str(w)][e]["size"]["share_above_estimator"] >= tape[str(w)][e]["sign"]["share_above_estimator"] for w, e in cells)
+    v["size_never_below_sign_everywhere"] = all(tape[str(w)][e]["size"]["mean_over_sized"] >= tape[str(w)][e]["sign"]["mean_over_sized"] - 1e-12
+                                                for w, e in cells)
+    v["size_longest_hold_30_or_more_everywhere"] = all(tape[str(w)][e]["size"]["longest_hold"] >= 30 for w, e in cells)
+    v["size_longest_hold_band"] = [min(tape[str(w)][e]["size"]["longest_hold"] for w, e in cells),
+                                   max(tape[str(w)][e]["size"]["longest_hold"] for w, e in cells)]
+    v["max_over_sized"] = {arm: max(tape[str(w)][e][arm]["max_over_sized"] for w, e in cells) for arm in sweep["arms"] if arm != "sized"}
+    v["size_max_over_sized_over_4_somewhere"] = bool(v["max_over_sized"]["size"] > 4.0)
+    v["size_tape_sharpe_within_0.15_of_sized_everywhere"] = all(
+        abs(tape[str(w)][e]["size"]["sharpe"] - tape[str(w)][e]["sized"]["sharpe"]) < 0.15 for w, e in cells)
+    v["size_tape_vol_over_sized"] = {w: {e: tape[str(w)][e]["size"]["ann_vol"] / tape[str(w)][e]["sized"]["ann_vol"] for e in ests} for w in windows}
+    v["size_tape_vol_10_to_60pct_higher_everywhere"] = all(1.10 <= v["size_tape_vol_over_sized"][w][e] <= 1.60 for w, e in cells)
+    # 4. the two-month deferral in 2008
+    d2 = "deferred2"
+    v["deferred2_oct_nov_at_sep_everywhere"] = all(
+        all(close(cell(run_label, w, e)[d2]["leverage_into_each"][i], cell(run_label, w, e)[d2]["leverage_into_each"][0]) for i in (1, 2))
+        for w, e in cells)
+    v["deferred2_sep_is_sized_everywhere"] = all(
+        close(cell(run_label, w, e)[d2]["leverage_into_each"][0], cell(run_label, w, e)["sized"]["leverage_into_each"][0]) for w, e in cells)
+    v["deferred2_dec_is_sized_everywhere"] = all(
+        close(cell(run_label, w, e)[d2]["leverage_into_each"][3], cell(run_label, w, e)["sized"]["leverage_into_each"][3]) for w, e in cells)
+    v["deferred2_saved_zero_everywhere"] = all(abs(cell(run_label, w, e)[d2]["saved_over_run"]) < 1e-12 for w, e in cells)
+    v["deferred2_net_is_minus_sized_giveback_everywhere"] = all(
+        close(cell(run_label, w, e)[d2]["net_of_cutting"], -cell(run_label, w, e)["sized"]["given_back_after"]) for w, e in cells)
+    v["deferred2_net_below_deferred_everywhere"] = all(
+        cell(run_label, w, e)[d2]["net_of_cutting"] < cell(run_label, w, e)["deferred"]["net_of_cutting"] for w, e in sized_cells)
+    v["deferred2_net_above_sign_everywhere"] = all(
+        cell(run_label, w, e)[d2]["net_of_cutting"] > cell(run_label, w, e)["sign"]["net_of_cutting"] for w, e in sized_cells)
+    v["deferred2_2008_sharpe_below_deferred_count"] = sum(
+        cell(run_label, w, e)[d2]["sharpe"] < cell(run_label, w, e)["deferred"]["sharpe"] for w, e in sized_cells)
+    # 5. 2020 and the holdout, the two-month deferral
+    v["deferred2_cut_after_march_refused_count"] = sum(cell("2020", w, e)[d2]["cut_after_worst_refused"] for w, e in cells)
+    v["deferred2_2020_sharpe_above_deferred_everywhere"] = all(
+        cell("2020", w, e)[d2]["sharpe"] > cell("2020", w, e)["deferred"]["sharpe"] for w, e in sized_cells)
+    v["deferred2_2020_sharpe_above_deferred_count"] = sum(
+        cell("2020", w, e)[d2]["sharpe"] > cell("2020", w, e)["deferred"]["sharpe"] for w, e in sized_cells)
+    v["deferred2_2020_above_sized_count"] = sum(cell("2020", w, e)[d2]["sharpe"] > cell("2020", w, e)["sized"]["sharpe"] for w, e in sized_cells)
+    v["deferred2_april_2025_is_sized_everywhere"] = all(close(into(hold, w, e, d2), into(hold, w, e, "sized")) for w, e in cells)
+    v["deferred2_cut_after_april_refused_count"] = sum(cell(hold, w, e)[d2]["cut_after_worst_refused"] for w, e in cells)
+    v["deferred2_holdout_sharpe_at_or_above_deferred_everywhere"] = all(
+        cell(hold, w, e)[d2]["sharpe"] >= cell(hold, w, e)["deferred"]["sharpe"] - 1e-12 for w, e in sized_cells)
+    v["deferred2_holdout_sharpe_at_or_above_deferred_count"] = sum(
+        cell(hold, w, e)[d2]["sharpe"] >= cell(hold, w, e)["deferred"]["sharpe"] - 1e-12 for w, e in sized_cells)
+    # 6. the whole frame, the two-month deferral
+    v["deferred2_above_share_30_to_50_everywhere"] = all(0.30 <= tape[str(w)][e][d2]["share_above_estimator"] <= 0.50 for w, e in cells)
+    v["deferred2_above_share_band"] = [min(tape[str(w)][e][d2]["share_above_estimator"] for w, e in cells),
+                                       max(tape[str(w)][e][d2]["share_above_estimator"] for w, e in cells)]
+    v["deferred2_above_share_over_deferred_everywhere"] = all(
+        tape[str(w)][e][d2]["share_above_estimator"] > tape[str(w)][e]["deferred"]["share_above_estimator"] for w, e in cells)
+    v["deferred2_above_share_under_sign_everywhere"] = all(
+        tape[str(w)][e][d2]["share_above_estimator"] < tape[str(w)][e]["sign"]["share_above_estimator"] for w, e in cells)
+    v["deferred2_longest_hold_2_everywhere"] = all(tape[str(w)][e][d2]["longest_hold"] == 2 for w, e in cells)
+    v["deferred2_mean_over_sized_under_1.10_everywhere"] = all(tape[str(w)][e][d2]["mean_over_sized"] < 1.10 for w, e in cells)
+    v["deferred2_max_over_at_or_above_deferred_everywhere"] = all(
+        tape[str(w)][e][d2]["max_over_sized"] >= tape[str(w)][e]["deferred"]["max_over_sized"] - 1e-12 for w, e in cells)
+    v["deferred2_max_over_under_3_everywhere"] = all(tape[str(w)][e][d2]["max_over_sized"] < 3.0 for w, e in cells)
+    # 7. the allocator on sleeves at unit trailing vol: the weights
+    dollar = ("min variance", "HRP")
+    risk = ("inverse vol", "risk parity")
+    v["unit_weights"] = {lb: {s: d["exposures"][s]["mean_weights_unit"] for s in d["exposures"]} for lb, d in lbs.items()}
+    v["unit_mix"] = {lb: {s: d["exposures"][s]["mean_mix_unit"] for s in d["exposures"]} for lb, d in lbs.items()}
+    v["unit_mix_gaps"] = {lb: {s: {k: d["exposures"][s][k] for k in
+                                   ("mean_mix_gap_unit_vs_unsized", "mean_mix_gap_unit_vs_levels", "mean_mix_gap_levels_vs_unsized",
+                                    "max_gap_unit_vs_unsized", "mean_gap_unit_vs_unsized", "max_gap_unit_vs_levels", "max_gap_unit_vs_shipped")}
+                               for s in d["exposures"]} for lb, d in lbs.items()}
+    v["unit_minvar_hrp_vol_under_25pct_everywhere"] = all(d["exposures"][s]["mean_weights_unit"]["volcarry"] < 0.25 for d in lbs.values() for s in dollar)
+    v["unit_minvar_hrp_pairs_over_40pct_everywhere"] = all(d["exposures"][s]["mean_weights_unit"]["statarb"] > 0.40 for d in lbs.values() for s in dollar)
+    v["unit_minvar_hrp_mix_within_0.15_of_unsized_everywhere"] = all(
+        d["exposures"][s]["mean_mix_gap_unit_vs_unsized"] < 0.15 for d in lbs.values() for s in dollar)
+    v["unit_minvar_hrp_mix_over_0.15_from_levels_everywhere"] = all(
+        d["exposures"][s]["mean_mix_gap_unit_vs_levels"] > 0.15 for d in lbs.values() for s in dollar)
+    v["unit_minvar_hrp_between_unsized_and_levels_everywhere"] = all(
+        d["exposures"][s]["mean_mix_gap_unit_vs_unsized"] < d["exposures"][s]["mean_mix_gap_levels_vs_unsized"]
+        for d in lbs.values() for s in dollar)
+    v["unit_invvol_rp_mean_mix_within_0.10_of_unsized_everywhere"] = all(
+        d["exposures"][s]["mean_mix_gap_unit_vs_unsized"] < 0.10 for d in lbs.values() for s in risk)
+    v["unit_invvol_rp_max_gap_under_0.20_everywhere"] = all(
+        d["exposures"][s]["max_gap_unit_vs_unsized"] is not None and d["exposures"][s]["max_gap_unit_vs_unsized"] < 0.20
+        for d in lbs.values() for s in risk)
+    v["unit_target_weight_gap"] = {lb: d["unit_target_weight_gap"] for lb, d in lbs.items()}
+    v["unit_weights_invariant_to_target"] = all(d["unit_target_weight_gap"] < 1e-3 for d in lbs.values())
+    v["solver_refusals"] = {lb: d["solver_refusals"] for lb, d in lbs.items()}
+    # 8. the scores on the unit-vol panel
+    v["unit_scores"] = {lb: {p: {s: {k: r[k] for k in ("sharpe", "ann_vol", "max_drawdown")} for s, r in d["panels"][p]["all"]["schemes"].items()}
+                             for p in d["panels"]} for lb, d in lbs.items()}
+    v["unit_sleeve_vols"] = {lb: d["sleeve_vols"] for lb, d in lbs.items()}
+    v["unit_mean_leverage"] = {lb: d["mean_leverage"] for lb, d in lbs.items()}
+    v["unit_share_cap_binds"] = {lb: d["share_cap_binds"] for lb, d in lbs.items()}
+    v["unit_equal_weight_sharpe_below_capped_everywhere"] = all(
+        d["panels"][unit]["all"]["schemes"]["equal weight"]["sharpe"] < d["panels"][ship_name]["all"]["schemes"]["equal weight"]["sharpe"]
+        for d in lbs.values())
+    v["unit_equal_weight_vol_1.5pts_higher_everywhere"] = all(
+        d["panels"][unit]["all"]["schemes"]["equal weight"]["ann_vol"] - d["panels"][ship_name]["all"]["schemes"]["equal weight"]["ann_vol"] >= 0.015
+        for d in lbs.values())
+    v["unit_vol_sleeve_vol_over_15pct_everywhere"] = all(d["sleeve_vols"][unit]["volcarry"] > 0.15 for d in lbs.values())
+    v["unit_pairs_vol_under_10pct_everywhere"] = all(d["sleeve_vols"][unit]["statarb"] < 0.10 for d in lbs.values())
+    v["sized_cells"], v["cells"] = len(sized_cells), len(cells)
+    return v
+
+
+def print_size_gate(sweep: dict, alloc: dict, v: dict) -> None:
+    run_label = sweep["run_span"]
+    print(f"\nTHE GATE ON THE SIZE OF THE LOSS, AND THE TWO-MONTH DEFERRAL   the sleeve alone at {sweep['target']:.0%} / {sweep['cap']:.0f}x; "
+          f"the size gate waits for {sweep['losses']} losses each over {sweep['sigmas']:g} estimator-sigma month, the second deferral "
+          f"{sweep['defer_months']} months")
+    if v["reproduced"] is not None:
+        print("   given back from the file: " + ", ".join(f"{k} {'yes' if ok else 'NO'}" for k, ok in v["reproduced"].items()))
+    for w in v["windows"]:
+        raw = v["raw"][run_label]
+        print(f"\n   {run_label} at the {w}-month frame, raw Sharpe {raw['sharpe']:+.2f}: leverage into each month and the cut after it; "
+              "what the cuts saved and gave back")
+        print(f"{'row':>12} {'arm':>9} " + " ".join(f"{m:>7} {'cut':>4}" for m in sweep["run"] + [sweep["after"]])
+              + f" {'saved':>7} {'back':>7} {'net':>7} {'Sharpe':>7} {'maxDD':>7}")
+        for e in v["estimators"]:
+            c = sweep["spans"][run_label]["windows"][str(w)][e]
+            for arm in sweep["arms"]:
+                r = c[arm]
+                print(f"{e if arm == 'sized' else '':>12} {arm:>9} " + " ".join(
+                    f"{p['leverage_into']:>6.2f}x {p['cut_after']:>4.0%}" for p in r["path"])
+                      + f" {r['saved_over_run']:>+7.1%} {r['given_back_after']:>+7.1%} {r['net_of_cutting']:>+7.1%} "
+                      f"{r['sharpe']:>+7.2f} {r['max_drawdown']:>7.1%}")
+    for span in sweep["spans"]:
+        if span == run_label:
+            continue
+        raw = v["raw"][span]
+        print(f"\n   {span}: {raw['first']} to {raw['last']}, raw Sharpe {raw['sharpe']:+.2f}, worst {raw['worst_month_name']} "
+              f"at {raw['worst_month']:+.2%}")
+        print(f"{'window':>7} {'row':>12} " + " ".join(f"{arm + ' in':>12} {'cut':>5} {'Sh':>6} {'DD':>6}" for arm in sweep["arms"]))
+        for w in v["windows"]:
+            for e in v["estimators"]:
+                c = sweep["spans"][span]["windows"][str(w)][e]
+                print(f"{w:>5}mo {e:>12} " + " ".join(
+                    f"{c[arm]['leverage_into_worst']:>11.2f}x "
+                    + (f"{c[arm]['own_cut']:>5.0%}" if c[arm]["own_cut"] is not None else f"{'-':>5}")
+                    + f" {c[arm]['sharpe']:>+6.2f} {c[arm]['max_drawdown']:>6.1%}" for arm in sweep["arms"]))
+    print("\n   the whole frame: how often each rule opens and refuses, how often and how far it holds the sleeve above the estimator")
+    print(f"{'window':>7} {'row':>12} {'arm':>9} {'opens':>6} {'refuse':>7} {'above':>6} {'mean':>5} {'max':>5} {'when':>8} {'run':>4} {'Sharpe':>7} {'vol':>6} {'maxDD':>7}")
+    for w in v["windows"]:
+        for e in v["estimators"]:
+            for arm in sweep["arms"]:
+                t = sweep["tape"][str(w)][e][arm]
+                print(f"{w:>5}mo {e:>12} {arm:>9} {t['share_open']:>6.1%} {t['share_refused']:>7.1%} {t['share_above_estimator']:>6.1%} "
+                      f"{t['mean_over_sized']:>5.2f} {t['max_over_sized']:>5.2f} {t['max_over_sized_month']:>8} {t['longest_hold']:>4} "
+                      f"{t['sharpe']:>+7.2f} {t['ann_vol']:>6.1%} {t['max_drawdown']:>7.1%}")
+            t = sweep["tape"][str(w)][e]["size"]
+            print(f"{'':>7} {'':>12} {'':>9} large losses {t['large_losses']} of {sweep['tape'][str(w)][e]['months']} "
+                  f"({t['share_large_loss']:.1%}; losses {t['share_loss']:.1%}); the size gate opened into " + ", ".join(t["open_months"]))
+    print(f"\nTHE ALLOCATOR ON SLEEVES AT UNIT TRAILING VOL   from {alloc['since']}, {alloc['panel_months']} months; the shipped "
+          f"{alloc['window']}-month sizing with no cap, beside section 28's three panels")
+    for lb, d in alloc["lookbacks"].items():
+        print(f"\n   {lb}-month lookback, traded from {d['traded_from']}, {d['traded_months']} months: Sharpe on all traded months / on the holdout, "
+              "and the vol")
+        schemes = list(next(iter(d["panels"].values()))["all"]["schemes"])
+        print(f"{'panel':>26} " + " ".join(f"{s[:12]:>22}" for s in schemes))
+        for p, sc in d["panels"].items():
+            print(f"{p:>26} " + " ".join(f"{sc['all']['schemes'][s]['sharpe']:>+6.2f} {sc['holdout']['schemes'][s]['sharpe']:>+6.2f} "
+                                         f"{sc['all']['schemes'][s]['ann_vol']:>7.1%}" for s in schemes))
+        refusals = {s: n for s, n in d["solver_refusals"][alloc["unit_panel"]].items() if n}
+        print(f"{'sleeve vols on the unit panel':>26} " + ", ".join(f"{c} {x:.1%}" for c, x in d["sleeve_vols"][alloc["unit_panel"]].items())
+              + "; mean leverage " + ", ".join(f"{c} {x:.2f}x" for c, x in d["mean_leverage"].items())
+              + "; the cap binds " + ", ".join(f"{c} {x:.0%}" for c, x in d["share_cap_binds"].items())
+              + (f"; solver refusals {refusals}" if refusals else ""))
+        print(f"{'weights, pairs / vol / mom':>26}  {'unsized':>20} {'levels':>20} {'shipped 5x':>20} {'unit vol':>20}   "
+              f"{'unit mix':>20} {'gap to unsized':>14} {'to levels':>10} {'max monthly':>11}")
+        for s, x in d["exposures"].items():
+            def trio(m):
+                return " / ".join(f"{m[c]:.0%}" for c in ("statarb", "volcarry", "xsmom"))
+            mx = x["max_gap_unit_vs_unsized"]
+            print(f"{s:>26}  {trio(x['mean_weights_unsized']):>20} {trio(x['mean_weights_levels']):>20} {trio(x['mean_weights_shipped']):>20} "
+                  f"{trio(x['mean_weights_unit']):>20}   {trio(x['mean_mix_unit']):>20} {x['mean_mix_gap_unit_vs_unsized']:>14.2f} "
+                  f"{x['mean_mix_gap_unit_vs_levels']:>10.2f} {(f'{mx:.2f}' if mx is not None else '-'):>11}")
+        print(f"{'unit target weight gap':>26}  {d['unit_target_weight_gap']:.1e}")
+    print("\n   the predictions:")
+    print(f"   1. size gate in 2008: into Sep and Oct the sign gate's at {v['size_into_sep_oct_is_sign_count']} of {v['cells']}; into Nov and Dec "
+          f"the sized row's at {v['size_into_nov_dec_is_sized_count']}; net, Sharpe and drawdown the sign gate's at {v['size_2008_is_sign_count']}"
+          + (f" (differs at {', '.join(v['size_2008_differs_from_sign_at'])})" if v["size_2008_differs_from_sign_at"] else ""))
+    print(f"   2. opens into March 2020 at {v['size_opens_into_march_2020_count']} cells, into April 2020 at {v['size_opens_into_april_2020_count']}, "
+          f"into March 2022 at {v['size_opens_into_march_2022_count']}; into March 2020 above sized at {v['size_into_march_above_sized_count']} of "
+          f"{v['sized_cells']}; 6mo std into March {v['size_6mo_std_into_march_2020']:.2f}x, at the cap: {v['size_6mo_std_into_march_at_cap']}, "
+          f"March {v['size_6mo_std_march_2020_return']:+.1%}, under -25%: {v['size_6mo_std_march_2020_under_minus_25pct']}; 2020 Sharpe below "
+          f"the sign gate's at {v['size_2020_sharpe_below_sign_count']} of {v['sized_cells']}; deepest 2020 drawdown at "
+          f"{v['size_2020_drawdown_deepest_count']} of {v['cells']}; April 2025 at or above the sign gate's everywhere: "
+          f"{v['size_april_at_or_above_sign_everywhere']} (above at {v['size_april_above_sign_count']}), at the cap at {v['size_april_at_cap_count']}; "
+          f"April loss at or below the sign gate's: {v['size_april_loss_at_or_below_sign_everywhere']}; holdout Sharpe the raw at "
+          f"{v['size_holdout_sharpe_is_raw_count']}; 2022 within 0.10 of the raw: {v['size_2022_within_0.10_of_raw_everywhere']}")
+    print(f"   3. size gate opens under 3% everywhere: {v['size_share_open_under_3pct_everywhere']} ({v['size_share_open_band'][0]:.1%} to "
+          f"{v['size_share_open_band'][1]:.1%}); Nov and Dec 2008 and Apr 2020 at {v['size_opens_nov_dec_2008_apr_2020_count']}, an excluded month at "
+          f"{v['size_opens_into_excluded_months_count']}; above the estimator 70%+ at {v['size_above_share_over_70pct_count']}, at or over the sign "
+          f"gate's everywhere: {v['size_above_share_at_or_over_sign_everywhere']}; longest hold 30+ everywhere: "
+          f"{v['size_longest_hold_30_or_more_everywhere']} ({v['size_longest_hold_band'][0]} to {v['size_longest_hold_band'][1]}); max over sized "
+          + ", ".join(f"{a} {m:.2f}" for a, m in v["max_over_sized"].items()) + f"; size over 4: {v['size_max_over_sized_over_4_somewhere']}; "
+          f"frame Sharpe within 0.15: {v['size_tape_sharpe_within_0.15_of_sized_everywhere']}; vol 10-60% higher: "
+          f"{v['size_tape_vol_10_to_60pct_higher_everywhere']}")
+    print(f"   4. two-month deferral: Oct and Nov at Sep's everywhere: {v['deferred2_oct_nov_at_sep_everywhere']}, Dec the sized row's: "
+          f"{v['deferred2_dec_is_sized_everywhere']}, saved zero: {v['deferred2_saved_zero_everywhere']}, net is minus the sized give-back: "
+          f"{v['deferred2_net_is_minus_sized_giveback_everywhere']}; net below the one-month's: {v['deferred2_net_below_deferred_everywhere']}, "
+          f"above the sign gate's: {v['deferred2_net_above_sign_everywhere']}; 2008 Sharpe below the one-month's at "
+          f"{v['deferred2_2008_sharpe_below_deferred_count']} of {v['sized_cells']}")
+    print(f"   5. cut after March 2020 refused at {v['deferred2_cut_after_march_refused_count']} of {v['cells']}; 2020 Sharpe above the one-month's "
+          f"everywhere: {v['deferred2_2020_sharpe_above_deferred_everywhere']} ({v['deferred2_2020_sharpe_above_deferred_count']} of "
+          f"{v['sized_cells']}), above sized at {v['deferred2_2020_above_sized_count']}; April 2025 the sized row's: "
+          f"{v['deferred2_april_2025_is_sized_everywhere']}, cut after it refused at {v['deferred2_cut_after_april_refused_count']}; holdout Sharpe "
+          f"at or above the one-month's everywhere: {v['deferred2_holdout_sharpe_at_or_above_deferred_everywhere']} "
+          f"({v['deferred2_holdout_sharpe_at_or_above_deferred_count']} of {v['sized_cells']})")
+    print(f"   6. two-month deferral above the estimator 30-50% everywhere: {v['deferred2_above_share_30_to_50_everywhere']} "
+          f"({v['deferred2_above_share_band'][0]:.0%} to {v['deferred2_above_share_band'][1]:.0%}), over the one-month's: "
+          f"{v['deferred2_above_share_over_deferred_everywhere']}, under the sign gate's: {v['deferred2_above_share_under_sign_everywhere']}; "
+          f"longest hold 2 everywhere: {v['deferred2_longest_hold_2_everywhere']}; mean over sized under 1.10: "
+          f"{v['deferred2_mean_over_sized_under_1.10_everywhere']}; max over at or above the one-month's: "
+          f"{v['deferred2_max_over_at_or_above_deferred_everywhere']}, under 3: {v['deferred2_max_over_under_3_everywhere']}")
+    print(f"   7. min variance and HRP on the unit panel: vol sleeve under 25%: {v['unit_minvar_hrp_vol_under_25pct_everywhere']}, pairs over 40%: "
+          f"{v['unit_minvar_hrp_pairs_over_40pct_everywhere']}; mix within 0.15 of unsized: {v['unit_minvar_hrp_mix_within_0.15_of_unsized_everywhere']}, "
+          f"over 0.15 from the levels: {v['unit_minvar_hrp_mix_over_0.15_from_levels_everywhere']}, between the two: "
+          f"{v['unit_minvar_hrp_between_unsized_and_levels_everywhere']}; inverse vol and risk parity within 0.10 of unsized: "
+          f"{v['unit_invvol_rp_mean_mix_within_0.10_of_unsized_everywhere']}, monthly gap under 0.20: {v['unit_invvol_rp_max_gap_under_0.20_everywhere']}; "
+          f"weights invariant to the target: {v['unit_weights_invariant_to_target']}")
+    print(f"   8. equal weight on the unit panel below the capped book's Sharpe: {v['unit_equal_weight_sharpe_below_capped_everywhere']}, vol 1.5 points "
+          f"higher: {v['unit_equal_weight_vol_1.5pts_higher_everywhere']}; vol sleeve over 15%: {v['unit_vol_sleeve_vol_over_15pct_everywhere']}, "
+          f"pairs under 10%: {v['unit_pairs_vol_under_10pct_everywhere']}")
+
+
 # ---------- reporting ----------
 
 def print_holdout(study: dict) -> None:
@@ -3166,6 +3806,7 @@ def main() -> None:
     study.update(loss_run_section(study))
     study.update(second_loss_section(study))
     study.update(confirmation_section(study))
+    study.update(size_gate_section(study))
     os.makedirs("results", exist_ok=True)
     with open(OUT, "w") as fh:
         json.dump(study, fh, indent=1, default=float)
@@ -3228,6 +3869,27 @@ def confirmation_section(study: dict | None = None) -> dict:
     verdicts = confirmation_verdicts(sweep, alloc, seeds, study)
     print_confirmation(sweep, alloc, seeds, verdicts)
     return {"confirmation_sweep": sweep, "levels_allocator": alloc, "level_seeds": seeds, "confirmation_verdicts": verdicts}
+
+
+def size_gate_section(study: dict | None = None) -> dict:
+    volcarry = volcarry_extended()
+    sweep = size_gate_sweep(volcarry, (LOSS_RUN_SPAN,) + STRESS_SPANS, LOSS_RUN, SECOND_LOSS_WINDOWS,
+                            loss_run_estimators(), SECOND_LOSS, CONFIRM_RISES, SIZE_GATE_SIGMAS, DEFER_MONTHS,
+                            KEPT_MEAN[0][2], KEPT_MEAN[0][1])
+    alloc = normalised_allocator_study(volcarry, LEVEL_SEED_MONTHS, LEVELS_LOOKBACKS, KEPT_MEAN[0][1], KEPT_MEAN[0][2], HOLDOUT_FROM)
+    verdicts = size_gate_verdicts(sweep, alloc, study)
+    print_size_gate(sweep, alloc, verdicts)
+    return {"size_gate_sweep": sweep, "normalised_allocator": alloc, "size_gate_verdicts": verdicts}
+
+
+def main_size_gate_only() -> None:
+    """Section 29 on its own, beside sections 19-28."""
+    with open(OUT) as fh:
+        study = json.load(fh)
+    study.update(size_gate_section(study))
+    with open(OUT, "w") as fh:
+        json.dump(study, fh, indent=1, default=float)
+    print(f"\nwrote {OUT}")
 
 
 def main_confirmation_only() -> None:
@@ -3294,7 +3956,9 @@ def main_estimator_only() -> None:
 
 if __name__ == "__main__":
     import sys
-    if "--confirm" in sys.argv[1:]:
+    if "--size-gate" in sys.argv[1:]:
+        main_size_gate_only()
+    elif "--confirm" in sys.argv[1:]:
         main_confirmation_only()
     elif "--second-loss" in sys.argv[1:]:
         main_second_loss_only()

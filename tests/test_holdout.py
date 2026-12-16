@@ -1270,7 +1270,7 @@ def test_the_saved_file_has_section_27_beside_the_rest_and_gives_section_26_back
     saved = json.loads(path.read_text())
     for key in ("loss_run_sweep", "honest_level", "loss_run_verdicts", "second_loss_sweep", "levels_book", "second_loss_verdicts"):
         assert key in saved
-    assert list(saved)[-7:-4] == ["second_loss_sweep", "levels_book", "second_loss_verdicts"]
+    assert list(saved)[-10:-7] == ["second_loss_sweep", "levels_book", "second_loss_verdicts"]
     # section 26's numbers, as written down, and section 27's copies of them
     assert saved["honest_level"]["level_first"] == 2.671203342066697
     assert saved["levels_book"]["sleeves"]["volcarry"]["rms_level"] == saved["honest_level"]["level_first"]
@@ -1566,8 +1566,8 @@ def test_the_saved_file_has_section_28_beside_the_rest_and_gives_section_27_back
     path = Path(__file__).resolve().parents[1] / "results" / "holdout.json"
     saved = json.loads(path.read_text())
     keys = list(saved)
-    assert keys[-7:] == ["second_loss_sweep", "levels_book", "second_loss_verdicts",
-                         "confirmation_sweep", "levels_allocator", "level_seeds", "confirmation_verdicts"]
+    assert keys[-10:-3] == ["second_loss_sweep", "levels_book", "second_loss_verdicts",
+                            "confirmation_sweep", "levels_allocator", "level_seeds", "confirmation_verdicts"]
     v = saved["confirmation_verdicts"]
     assert v["reproduced"] == {"section_27_sign_arm": True, "section_27_levels_book_holdout": True,
                                "section_27_levels": True, "section_26_level": True}
@@ -1586,3 +1586,307 @@ def test_the_saved_file_has_section_28_beside_the_rest_and_gives_section_27_back
     assert saved["level_seeds"]["seeds"] == list(LEVEL_SEEDS) == [36, 60, 120]
     assert list(saved["levels_allocator"]["lookbacks"]) == [str(lb) for lb in LEVELS_LOOKBACKS] == ["6", "12"]
     assert set(RISK_BASED_AND_TANGENCY) == {"inverse vol", "risk parity", "HRP", "min variance", "max Sharpe"}
+
+
+# ---------- section 29: a gate on the size of the loss, a cut deferred two months, the allocator on sleeves at unit trailing vol ----------
+
+from holdout import (DEFER_MONTHS, SIZE_ARMS, SIZE_GATE_SIGMAS, UNIT_VOL_NAME, _paths_counting_refusals,
+                     normalised_allocator_study, print_size_gate, size_gate_sweep, size_gate_verdicts)
+from multi_strategy import defer_cut_months, wait_for_large_losses
+
+
+def test_the_size_gate_opens_after_two_losses_over_an_estimator_sigma_month_and_never_runs_under_the_sign_gate():
+    idx = pd.date_range("2007-01-31", periods=10, freq="ME")
+    #                   Jan     Feb     Mar     Apr     May     Jun     Jul     Aug     Sep     Oct
+    raw = pd.Series([0.004, -0.001, -0.002, 0.005, -0.020, -0.012, 0.036, -0.015, -0.014, 0.003], index=idx)
+    vol = pd.Series([0.02] * 10, index=idx)                       # 2% a year: an ordinary month is 0.577%
+    lev = pd.Series([5.0, 4.5, 4.0, 4.6, 3.5, 3.0, 2.5, 4.2, 3.9, 3.6], index=idx)
+    g = wait_for_large_losses(raw, vol, lev, 2, 1.0)
+    assert list(g.columns) == ["leverage", "open", "refused", "large_loss"] and g.index.equals(idx)
+    # a large loss is one under minus the estimate's sigma-month: Feb and Mar, a basis point and two, are not
+    assert g["large_loss"].tolist() == [False, False, False, False, True, True, False, True, True, False]
+    # the gate opens only into a month that follows two large losses: Jul (May, Jun) and Oct (Aug, Sep)
+    assert g["open"].tolist() == [False, False, False, False, False, False, True, False, False, True]
+    assert g["leverage"].tolist() == [5.0, 5.0, 5.0, 5.0, 5.0, 5.0, 2.5, 4.2, 4.2, 3.6]
+    assert g["refused"].tolist() == [False, True, True, True, True, True, False, False, True, False]
+    # the sign gate opens into Apr too, on a basis point and two, so the size gate's pairs are a subset of its pairs and it
+    # is never below it
+    s = wait_for_second_loss(raw, lev, 2)
+    assert s["open"].tolist() == [False, False, False, True, False, False, True, False, False, True]
+    assert (g["open"] <= s["open"]).all() and (g["leverage"] >= s["leverage"] - 1e-12).all() and (g["leverage"] >= lev).all()
+    # with an estimate so small every loss is large, the size gate is the sign gate to the digit; so large none is, it is the
+    # estimate gate's ratchet with no opening at all
+    tiny = wait_for_large_losses(raw, pd.Series(1e-6, index=idx), lev, 2, 1.0)
+    pd.testing.assert_frame_equal(tiny[["leverage", "open", "refused"]], s)
+    huge = wait_for_large_losses(raw, pd.Series(10.0, index=idx), lev, 2, 1.0)
+    assert not huge["open"].any() and huge["leverage"].tolist() == [5.0] * 10
+    # the sigma scales the threshold: at 0.1 sigma the two basis-point months are large
+    assert wait_for_large_losses(raw, vol, lev, 2, 0.1)["large_loss"].iloc[1:3].all()
+    for bad in (dict(losses=0), dict(sigmas=0.0), dict(sigmas=-1.0)):
+        with pytest.raises(ValueError):
+            wait_for_large_losses(raw, vol, lev, **{"losses": 2, "sigmas": 1.0, **bad})
+    with pytest.raises(ValueError):
+        wait_for_large_losses(raw.iloc[1:], vol, lev, 2, 1.0)
+    with pytest.raises(ValueError):
+        wait_for_large_losses(raw, vol.iloc[1:], lev, 2, 1.0)
+
+
+def test_the_two_month_deferral_refuses_twice_and_takes_the_third_ask_and_at_one_month_is_defer_cut():
+    idx = pd.date_range("2007-01-31", periods=11, freq="ME")
+    lev = pd.Series([5.0, 4.0, 3.0, 2.0, 1.5, 4.5, 3.0, 4.0, 3.5, 3.0, 2.5], index=idx)
+    d = defer_cut_months(lev, 2)
+    assert list(d.columns) == ["leverage", "open", "refused"] and d.index.equals(idx)
+    # Feb asks (1st, held), Mar asks (2nd, held), Apr asks (3rd, taken at 2.0), May asks (1st, held), Jun re-levers (clears);
+    # Jul asks (1st), Aug 4.0 is still under the 4.5 held (2nd), Sep (3rd, taken at 3.5), Oct (1st), Nov (2nd): held
+    assert d["leverage"].tolist() == [5.0, 5.0, 5.0, 2.0, 2.0, 4.5, 4.5, 4.5, 3.5, 3.5, 3.5]
+    assert d["refused"].tolist() == [False, True, True, False, True, False, True, True, False, True, True]
+    assert d["open"].tolist() == [False, False, False, True, False, False, False, False, True, False, False]
+    assert (d["leverage"] >= lev).all()
+    # never three refusals in a row
+    r = d["refused"].to_numpy()
+    assert not (r[2:] & r[1:-1] & r[:-2]).any()
+    # at one month it is defer_cut to the digit; at three the sleeve waits a month longer
+    pd.testing.assert_frame_equal(defer_cut_months(lev, 1), defer_cut(lev))
+    three = defer_cut_months(lev, 3)
+    assert three["leverage"].tolist()[:6] == [5.0, 5.0, 5.0, 5.0, 1.5, 4.5]
+    # a cut asked for twice and withdrawn costs nothing but the two held months
+    twice = defer_cut_months(pd.Series([5.0, 4.0, 3.0, 5.0, 5.0], index=idx[:5]), 2)
+    assert twice["leverage"].tolist() == [5.0] * 5 and twice["open"].sum() == 0
+    with pytest.raises(ValueError):
+        defer_cut_months(lev, 0)
+
+
+def test_the_size_gate_sweep_carries_section_28s_four_arms_to_the_digit_and_adds_the_size_gate_and_the_second_deferral(monkeypatch):
+    x = _run_tape()
+    x.iloc[39] = 0.005
+    _patch(monkeypatch)
+    run = tuple(f"{d:%Y-%m}" for d in x.index[40:43])
+    year = ("run year", f"{x.index[32]:%Y-%m-01}", f"{x.index[43]:%Y-%m-%d}")
+    later = ("later", f"{x.index[50]:%Y-%m-01}", f"{x.index[61]:%Y-%m-%d}")
+    out = size_gate_sweep(x, (year, later), run, (6, 12), losses=2, rises=2, sigmas=1.0, defer_months=2, cap=10.0, target=0.10)
+    ref = confirmation_sweep(x, (year, later), run, (6, 12), losses=2, rises=2, cap=10.0, target=0.10)
+    assert out["arms"] == list(SIZE_ARMS) == ["sized", "sign", "estimate", "deferred", "size", "deferred2"]
+    assert out["sigmas"] == 1.0 and out["defer_months"] == 2 and out["losses"] == 2 and out["rises"] == 2
+    for span in ("run year", "later"):
+        for w in ("6", "12"):
+            assert list(out["spans"][span]["windows"][w]) == list(LOSS_RUN_ORDER)
+            for est, c in out["spans"][span]["windows"][w].items():
+                r = ref["spans"][span]["windows"][w][est]
+                # section 28's four arms, to the digit, in every key they share
+                for arm in ref["arms"]:
+                    for k, val in r[arm].items():
+                        assert c[arm][k] == val or c[arm][k] == pytest.approx(val, rel=1e-12), (span, w, est, arm, k)
+                # a pair of large losses is a pair of losses: the size gate is never below the sign gate
+                assert c["size"]["over_sized_mean_leverage"] >= c["sign"]["over_sized_mean_leverage"] - 1e-12
+                assert c["size"]["leverage_into_worst"] >= c["sign"]["leverage_into_worst"] - 1e-12
+                assert c["size"]["opens"] <= c["sign"]["opens"]
+                if span == "run year":
+                    # the second deferral takes the second month at the first's leverage whenever the first ask came with the
+                    # first loss; its December is either the sized row's (third ask) or what it held
+                    d, s = c["deferred2"], c["sized"]
+                    assert d["leverage_into_each"][0] >= s["leverage_into_each"][0] - 1e-12
+                    assert d["leverage_into_each"][3] in (pytest.approx(s["leverage_into_each"][3]), pytest.approx(d["leverage_into_each"][2]))
+                    assert d["net_of_cutting"] == pytest.approx(d["saved_over_run"] - d["given_back_after"])
+    for w in ("6", "12"):
+        for est, t in out["tape"][w].items():
+            for arm in ref["arms"]:
+                for k, val in ref["tape"][w][est][arm].items():
+                    assert t[arm][k] == val or t[arm][k] == pytest.approx(val, rel=1e-12), (w, est, arm, k)
+            # the size gate's tape carries which months were large on this row's estimate and which it opened into
+            s = t["size"]
+            assert s["large_losses"] <= round(s["share_loss"] * t["months"]) + 1 and s["share_large_loss"] == pytest.approx(s["large_losses"] / t["months"])
+            assert len(s["open_months"]) == s["opens"] and all(len(m) == 7 for m in s["open_months"])
+            assert s["share_above_estimator"] >= t["sign"]["share_above_estimator"] - 1e-12
+            assert s["mean_over_sized"] >= t["sign"]["mean_over_sized"] - 1e-12
+            assert "open_months" not in t["sign"] and "large_losses" not in t["deferred2"]
+            # the second deferral never holds three months running, and holds at least as often as the first
+            assert t["deferred2"]["longest_hold"] <= 2
+            assert t["deferred2"]["share_above_estimator"] >= t["deferred"]["share_above_estimator"] - 1e-12
+
+
+def test_the_paths_counting_refusals_are_walk_forward_paths_when_nothing_is_refused_and_count_a_refused_solve(monkeypatch):
+    volcarry, shipped, first_new = _patch(monkeypatch, n=96)
+    panel = capped_panel(frames(volcarry, target=0.10, window=36, beta_window=36))
+    paths, held, refused = _paths_counting_refusals(panel, 6)
+    ref_paths, ref_held = walk_forward_paths(panel, 6)
+    pd.testing.assert_frame_equal(paths, ref_paths)
+    assert all(h == r for h, r in zip(held, ref_held)) and held.index.equals(ref_held.index)
+    assert refused == {name: 0 for name in allocators()}
+    # a scheme whose solve stops on some windows is counted and left out of those months, and the rest are untouched
+    calls = {"n": 0}
+
+    def flaky(mu, cov):
+        calls["n"] += 1
+        if calls["n"] % 4 == 0:
+            raise RuntimeError("max-Sharpe optimization failed: Inequality constraints incompatible")
+        return np.ones(len(mu)) / len(mu)
+
+    base = allocators()
+    monkeypatch.setattr("holdout.allocators", lambda: {**base, "flaky": flaky})
+    paths2, held2, refused2 = _paths_counting_refusals(panel, 6)
+    assert refused2["flaky"] == calls["n"] // 4 > 0 and refused2["equal weight"] == 0
+    assert paths2["flaky"].isna().sum() == refused2["flaky"]
+    assert paths2["flaky"].dropna().equals(paths2["equal weight"].loc[paths2["flaky"].notna()])
+    pd.testing.assert_frame_equal(paths2[ref_paths.columns], ref_paths)
+    nan_months = paths2.index[paths2["flaky"].isna()]
+    assert all(np.isnan(list(held2[m]["flaky"].values())).all() for m in nan_months)
+
+
+def test_the_normalised_allocator_runs_four_panels_gives_section_28s_three_back_and_the_unit_panel_is_scale_free(monkeypatch):
+    volcarry, shipped, first_new = _patch(monkeypatch, n=96)
+    since = f"{first_new:%Y-%m-01}"
+    alloc = normalised_allocator_study(volcarry, 36, (6, 12), 0.10, 10.0, since, shipped_cap=5.0, window=36, beta_window=36)
+    ref = levels_allocator_study(volcarry, 36, (6, 12), 0.10, 10.0, since, shipped_cap=5.0, window=36, beta_window=36)
+    names = ["unsized", "first 36 rms levels", "shipped sizing at 5x", UNIT_VOL_NAME]
+    assert alloc["levels"] == ref["levels"] and alloc["since"] == ref["since"] and alloc["unit_panel"] == "unit trailing vol"
+    for lb, d in alloc["lookbacks"].items():
+        assert list(d["panels"]) == names and d["traded_months"] == ref["lookbacks"][lb]["traded_months"]
+        # section 28's three panels, to the digit
+        for p in names[:3]:
+            assert d["panels"][p] == ref["lookbacks"][lb]["panels"][p]
+        for s, x in d["exposures"].items():
+            for which in ("unsized", "levels", "shipped"):
+                assert x["mean_weights_" + which] == ref["lookbacks"][lb]["exposures"][s]["mean_weights_" + which]
+            # weights and mixes sum to one; the mix gaps are gaps between things that sum to one
+            assert sum(x["mean_weights_unit"].values()) == pytest.approx(1.0, abs=1e-3)
+            assert sum(x["mean_mix_unit"].values()) == pytest.approx(1.0, abs=1e-9)
+            assert sum(x["mean_mix_levels"].values()) == pytest.approx(1.0, abs=1e-9)
+            assert x["max_gap_unit_vs_unsized"] >= x["mean_gap_unit_vs_unsized"] >= 0
+            assert x["mean_mix_gap_unit_vs_unsized"] == pytest.approx(max(abs(x["mean_mix_unit"][c] - x["mean_weights_unsized"][c]) for c in x["mean_mix_unit"]))
+            assert x["gross_range"] == pytest.approx(x["gross_max"] / x["gross_min"])
+            for c in x["mean_exposure_unit"]:
+                assert x["mean_exposure_unit"][c] <= d["max_leverage"][c] * x["mean_weights_unit"][c] + 1e-9 or x["mean_weights_unit"][c] == 0
+        # the unit panel's sleeves are the shipped sizing with no cap: the vol sleeve's leverage is the capped one or more
+        assert all(d["mean_leverage"][c] >= 0 for c in d["mean_leverage"]) and set(d["share_cap_binds"]) == {"statarb", "volcarry", "xsmom"}
+        # equal weight on the unit panel holds a third of each dollar, so its mix is the leverage itself, month by month
+        ew = d["exposures"]["equal weight"]
+        assert ew["mean_weights_unit"] == pytest.approx({c: 1 / 3 for c in ew["mean_weights_unit"]}, abs=1e-3)
+        # the weights at a target of 1.0 are the weights at 10%: nothing here sees a common scalar
+        assert d["unit_target_weight_gap"] < 1e-3
+        assert set(d["solver_refusals"]) == set(names) and all(set(r) == set(allocators()) for r in d["solver_refusals"].values())
+        assert set(d["sleeve_vols"][UNIT_VOL_NAME]) == {"statarb", "volcarry", "xsmom"}
+    # the unit panel at a target of 10% is the shipped frames' raw times their uncapped leverage over the traded months
+    fr = frames(volcarry, target=0.10, window=36, beta_window=36)
+    unit = capped_panel(fr, np.inf).loc[alloc["since"]:]
+    six = alloc["lookbacks"]["6"]
+    traded = unit.index[6:]
+    assert f"{traded[0]:%Y-%m}" == six["traded_from"] and len(traded) == six["traded_months"]
+    for c in unit.columns:
+        assert six["sleeve_vols"][UNIT_VOL_NAME][c] == pytest.approx(performance(unit.loc[traded, c])["ann_vol"], rel=1e-9)
+
+
+def test_the_size_gate_verdicts_score_the_eight_and_the_section_writes_beside_the_file(monkeypatch, tmp_path, capsys):
+    volcarry, shipped, first_new = _patch(monkeypatch, n=96)
+    volcarry.iloc[39:44] = [0.005, -0.020, -0.012, -0.015, 0.036]
+    since = f"{first_new:%Y-%m-01}"
+    run = tuple(f"{d:%Y-%m}" for d in volcarry.index[40:43])
+    year = ("run year", f"{volcarry.index[31]:%Y-%m-01}", f"{volcarry.index[42]:%Y-%m-%d}")
+    spans = (year, ("2020", f"{volcarry.index[50]:%Y-%m-01}", f"{volcarry.index[61]:%Y-%m-%d}"),
+             ("2022", f"{volcarry.index[70]:%Y-%m-01}", f"{volcarry.index[81]:%Y-%m-%d}"), ("2025 holdout", None, None))
+    monkeypatch.setattr("holdout.HOLDOUT_FROM", since)
+    sweep = size_gate_sweep(volcarry, spans, run, (6, 12), cap=10.0, target=0.10)
+    alloc = normalised_allocator_study(volcarry, 36, (6, 12), 0.10, 10.0, since, shipped_cap=5.0, window=36, beta_window=36)
+    v = size_gate_verdicts(sweep, alloc)
+    assert v["reproduced"] is None and v["windows"] == [6, 12] and v["estimators"] == list(LOSS_RUN_ORDER)
+    assert v["sigmas"] == SIZE_GATE_SIGMAS == 1.0 and v["defer_months"] == DEFER_MONTHS == 2
+    for key in ("size_6mo_std_into_march_at_cap", "size_6mo_std_march_2020_under_minus_25pct", "size_april_at_or_above_sign_everywhere",
+                "size_april_loss_at_or_below_sign_everywhere", "size_2022_within_0.10_of_raw_everywhere", "size_share_open_under_3pct_everywhere",
+                "size_above_share_at_or_over_sign_everywhere", "size_never_below_sign_everywhere", "size_longest_hold_30_or_more_everywhere",
+                "size_max_over_sized_over_4_somewhere", "size_tape_sharpe_within_0.15_of_sized_everywhere", "size_tape_vol_10_to_60pct_higher_everywhere",
+                "deferred2_oct_nov_at_sep_everywhere", "deferred2_sep_is_sized_everywhere", "deferred2_dec_is_sized_everywhere",
+                "deferred2_saved_zero_everywhere", "deferred2_net_is_minus_sized_giveback_everywhere", "deferred2_net_below_deferred_everywhere",
+                "deferred2_net_above_sign_everywhere", "deferred2_2020_sharpe_above_deferred_everywhere", "deferred2_april_2025_is_sized_everywhere",
+                "deferred2_holdout_sharpe_at_or_above_deferred_everywhere", "deferred2_above_share_30_to_50_everywhere",
+                "deferred2_above_share_over_deferred_everywhere", "deferred2_above_share_under_sign_everywhere", "deferred2_longest_hold_2_everywhere",
+                "deferred2_mean_over_sized_under_1.10_everywhere", "deferred2_max_over_at_or_above_deferred_everywhere",
+                "deferred2_max_over_under_3_everywhere", "unit_minvar_hrp_vol_under_25pct_everywhere", "unit_minvar_hrp_pairs_over_40pct_everywhere",
+                "unit_minvar_hrp_mix_within_0.15_of_unsized_everywhere", "unit_minvar_hrp_mix_over_0.15_from_levels_everywhere",
+                "unit_minvar_hrp_between_unsized_and_levels_everywhere", "unit_invvol_rp_mean_mix_within_0.10_of_unsized_everywhere",
+                "unit_invvol_rp_max_gap_under_0.20_everywhere", "unit_weights_invariant_to_target", "unit_equal_weight_sharpe_below_capped_everywhere",
+                "unit_equal_weight_vol_1.5pts_higher_everywhere", "unit_vol_sleeve_vol_over_15pct_everywhere", "unit_pairs_vol_under_10pct_everywhere"):
+        assert isinstance(v[key], (bool, np.bool_)), key
+    for key in ("size_into_sep_oct_is_sign_count", "size_into_nov_dec_is_sized_count", "size_2008_is_sign_count", "size_opens_into_march_2020_count",
+                "size_opens_into_april_2020_count", "size_opens_into_march_2022_count", "size_into_march_above_sized_count",
+                "size_2020_sharpe_below_sign_count", "size_2020_drawdown_deepest_count", "size_april_above_sign_count", "size_april_at_cap_count",
+                "size_holdout_sharpe_is_raw_count", "size_opens_nov_dec_2008_apr_2020_count", "size_opens_into_excluded_months_count",
+                "size_above_share_over_70pct_count", "deferred2_2008_sharpe_below_deferred_count", "deferred2_cut_after_march_refused_count",
+                "deferred2_2020_sharpe_above_deferred_count", "deferred2_2020_above_sized_count", "deferred2_cut_after_april_refused_count",
+                "deferred2_holdout_sharpe_at_or_above_deferred_count"):
+        assert isinstance(v[key], (int, np.integer)) and 0 <= v[key] <= 12, key
+    # structural on any tape: the size gate is never below the sign gate, the second deferral never holds three, nothing sees a scalar
+    assert v["size_never_below_sign_everywhere"] and v["size_above_share_at_or_over_sign_everywhere"]
+    assert v["deferred2_longest_hold_2_everywhere"] or all(t["deferred2"]["longest_hold"] <= 2 for w in sweep["tape"].values() for t in w.values())
+    assert v["unit_weights_invariant_to_target"] and v["max_over_sized"]["size"] >= v["max_over_sized"]["sign"] - 1e-12
+    assert set(v["unit_mix"]) == {"6", "12"} and set(v["size_open_months"]) == {6, 12}
+    # with section 28's file in hand, its arms, its tape, its panels and its levels are checked
+    ref = confirmation_sweep(volcarry, spans, run, (6, 12), cap=10.0, target=0.10)
+    lev = levels_allocator_study(volcarry, 36, (6, 12), 0.10, 10.0, since, shipped_cap=5.0, window=36, beta_window=36)
+    saved = {"confirmation_sweep": ref, "levels_allocator": lev, "honest_level": {"level_first": lev["levels"]["volcarry"]}}
+    assert size_gate_verdicts(sweep, alloc, saved)["reproduced"] == {
+        "section_28_four_arms": True, "section_28_run": True, "section_28_tape": True, "section_28_three_panels": True,
+        "section_28_weights": True, "section_28_levels": True, "section_26_level": True}
+    saved["honest_level"]["level_first"] += 1e-6
+    saved["confirmation_sweep"]["tape"]["6"]["std"]["sign"]["longest_hold"] += 1
+    rep = size_gate_verdicts(sweep, alloc, saved)["reproduced"]
+    assert rep["section_26_level"] is False and rep["section_28_tape"] is False and rep["section_28_four_arms"] is True
+    print_size_gate(sweep, alloc, v)
+    out = capsys.readouterr().out
+    assert "THE GATE ON THE SIZE OF THE LOSS" in out and "UNIT TRAILING VOL" in out and "the predictions:" in out
+    assert "the size gate opened into" in out and "unit target weight gap" in out
+    # --size-gate writes beside what is in the file and touches nothing else
+    monkeypatch.setattr("holdout.LOSS_RUN_SPAN", spans[0])
+    monkeypatch.setattr("holdout.STRESS_SPANS", spans[1:])
+    monkeypatch.setattr("holdout.LOSS_RUN", run)
+    monkeypatch.setattr("holdout.OUT", str(tmp_path / "holdout.json"))
+    before = {"holdout_from": since, "something_else": [1, 2, 3]}
+    (tmp_path / "holdout.json").write_text(json.dumps(before, indent=1))
+    holdout.main_size_gate_only()
+    text = (tmp_path / "holdout.json").read_text()
+    written = json.loads(text)
+    assert set(written) == set(before) | {"size_gate_sweep", "normalised_allocator", "size_gate_verdicts"}
+    assert text.startswith(json.dumps(before, indent=1)[:-2])
+    assert written["size_gate_verdicts"]["reproduced"] is None
+    assert written["size_gate_sweep"]["run"] == list(run) and written["size_gate_sweep"]["arms"] == list(SIZE_ARMS)
+    assert written["normalised_allocator"]["unit_panel"] == UNIT_VOL_NAME
+
+
+def test_the_saved_file_has_section_29_beside_the_rest_and_gives_section_28_back_to_the_digit():
+    path = Path(__file__).resolve().parents[1] / "results" / "holdout.json"
+    saved = json.loads(path.read_text())
+    keys = list(saved)
+    assert keys[-7:] == ["confirmation_sweep", "levels_allocator", "level_seeds", "confirmation_verdicts",
+                         "size_gate_sweep", "normalised_allocator", "size_gate_verdicts"]
+    v = saved["size_gate_verdicts"]
+    assert v["reproduced"] == {"section_28_four_arms": True, "section_28_run": True, "section_28_tape": True,
+                               "section_28_three_panels": True, "section_28_weights": True, "section_28_levels": True,
+                               "section_26_level": True}
+    # section 26's level and section 28's levels, as written down
+    assert saved["normalised_allocator"]["levels"]["volcarry"] == 2.671203342066697 == saved["honest_level"]["level_first"]
+    assert saved["normalised_allocator"]["levels"] == saved["levels_allocator"]["levels"]
+    # section 28's four arms, to the digit, in every span and cell, and its tape
+    old = saved["confirmation_sweep"]
+    for span, sp in old["spans"].items():
+        for w, rows in sp["windows"].items():
+            for est, row in rows.items():
+                mine = saved["size_gate_sweep"]["spans"][span]["windows"][w][est]
+                for arm in old["arms"]:
+                    for k in ("sharpe", "mean_leverage", "max_drawdown", "leverage_into_worst", "ann_vol", "worst_month_return"):
+                        assert mine[arm][k] == row[arm][k], (span, w, est, arm, k)
+                    if span == old["run_span"]:
+                        assert mine[arm]["leverage_into_each"] == row[arm]["leverage_into_each"]
+                        assert mine[arm]["net_of_cutting"] == row[arm]["net_of_cutting"]
+    for w, rows in old["tape"].items():
+        for est, t in rows.items():
+            for arm in old["arms"]:
+                assert saved["size_gate_sweep"]["tape"][w][est][arm] == t[arm], (w, est, arm)
+    # section 28's three panels and their weights, to the digit
+    for lb, d in saved["levels_allocator"]["lookbacks"].items():
+        mine = saved["normalised_allocator"]["lookbacks"][lb]
+        for p, sc in d["panels"].items():
+            assert mine["panels"][p] == sc, (lb, p)
+        for s, x in d["exposures"].items():
+            for which in ("unsized", "levels", "shipped"):
+                assert mine["exposures"][s]["mean_weights_" + which] == x["mean_weights_" + which]
+    assert saved["size_gate_sweep"]["sigmas"] == SIZE_GATE_SIGMAS == 1.0 and saved["size_gate_sweep"]["defer_months"] == DEFER_MONTHS == 2
+    assert saved["size_gate_sweep"]["arms"] == list(SIZE_ARMS)
+    assert list(saved["normalised_allocator"]["lookbacks"]["6"]["panels"]) == ["unsized", "first 36 rms levels", "shipped sizing at 5x", UNIT_VOL_NAME]

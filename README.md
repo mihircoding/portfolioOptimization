@@ -318,6 +318,33 @@ seed of 60 or 120 months sets 2.98× and 3.64×, and because the years
 added were the sleeve's best, the std level sits 13% and 18% above the
 rms level rather than less.
 
+Section 29 runs the gate on the size of the loss — a cut passes only
+after two months that each cost more than one estimator-sigma month —
+and the deferral of two, and finds the size gate is the sign gate with
+three openings in nineteen years instead of eleven. In 2008 the two are
+the same sleeve to the digit at every cell, because September and
+October were each over a sigma-month on every row and no pair of losses
+of any size had come since the frame began, so it took September at the
+8.33× a quiet 2007 had set. It did not open into March 2022, as section
+28 said, and it did not open into March 2020 either, because January
+2020's −0.11% is under a sigma-month at any leverage the cap allows:
+the 6-month sample std, at 10× for 111 of the 135 months since December
+2008, took March 2020 at 10×, −27.0%, and every row's 2020 drawdown is
+the deepest of the six arms, −33%. Fewer openings is a longer ratchet.
+The two-month deferral ran November 2008 at September's leverage, saved
+nothing and gave back December, which on the exponentials is below the
+sign gate's ratchet; it bought April 2020 on the eight rows whose first
+ask came into March and lost March on the two whose first ask came into
+February, and it bought May and June 2025 on every row. And on sleeves
+at unit trailing vol — the shipped sizing with the cap off, every sleeve
+at the same forecast vol so the dollar budget is a risk budget — min
+variance and HRP hand the unsized mix back to within 0.10 in raw-sleeve
+terms, where three constant levels moved them 0.25 to 0.32 and the cap
+0.05, and inverse vol and risk parity are within 0.04: the sizing
+section 11 ran on moved those rules' dollars and not their book, and
+the one rule whose book it moved is equal weight, 56% in the vol sleeve
+at 6.4× uncapped and 51% at 5×, which is the +1.78.
+
 [RESULTS.md](RESULTS.md) has the tables, the t-statistic that says in advance
 which of those two regimes you are in, and the check that matters: the overlap
 window contains no 2008 and no March 2020, which inflates the volatility sleeve's
@@ -339,6 +366,7 @@ python holdout.py --month           # the EWMA set by the weight on March 2020, 
 python holdout.py --stress-2008     # the three losses of 2008 at the frames that reach them, and the level set on the first 36 months
 python holdout.py --second-loss     # the cut that waits for the second loss, the level set on the std, and three sleeves at their own levels
 python holdout.py --confirm         # the gate on the estimate and the deferred cut, the allocator on three constant levels, and the seed at 60 and 120
+python holdout.py --size-gate       # the gate on the size of the loss and the two-month deferral, and the allocator on sleeves at unit trailing vol
 
 # the allocator
 python run_optimization.py          # frontier, walk-forward, Black-Litterman, costs

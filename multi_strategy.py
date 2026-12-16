@@ -1459,6 +1459,100 @@ def defer_cut(leverage: pd.Series) -> pd.DataFrame:
     return pd.DataFrame({"leverage": out, "open": taken, "refused": refused}, index=leverage.index)
 
 
+def wait_for_large_losses(raw: pd.Series, estimate: pd.Series, leverage: pd.Series,
+                          losses: int = 2, sigmas: float = 1.0) -> pd.DataFrame:
+    """A sizing rule that only cuts after `losses` months in a row that each
+    cost more than an ordinary month of the estimate.
+
+    Section 27 found the gate on the sign of the tape cannot tell a pair
+    of crashes from a pair of basis points - it opened into March 2022 on
+    -0.01% and -0.06% - and named the gate on the size of the loss as the
+    one that would not have. This is that gate. "Ordinary" is set by the
+    estimator's own window: a month is a large loss when its raw return is
+    below minus `sigmas` times the vol the month was sized on, divided by
+    the root of twelve - one estimator-sigma month at `sigmas` of 1. So it
+    is a different gate for every estimator, as the gate on the estimate
+    is, and a month that is a large loss on a quiet window is an ordinary
+    one on a window that holds 2008.
+
+    Month by month the estimator's leverage passes when it is a re-lever
+    (at or above what the sleeve ran last month) or when the `losses`
+    months before this one were all large losses; any other cut is refused
+    and the sleeve holds. A pair of large losses is a pair of losses, so
+    every month this gate opens the sign gate opens too, and the gated
+    leverage is never below the sign gate's.
+
+    `raw` and `estimate` are the frame's own months on the same index as
+    `leverage` (the frame's `raw` and `vol` columns, the vol being what
+    each month's leverage was read from); the first `losses` months cannot
+    open, since the estimate did not exist before the frame. Returns the
+    gated leverage beside whether the gate was open going into each month
+    and whether a cut was refused.
+    """
+    if losses < 1:
+        raise ValueError("the gate waits for at least one loss")
+    if sigmas <= 0:
+        raise ValueError("an ordinary month is a positive number of sigmas")
+    if not (raw.index.equals(leverage.index) and estimate.index.equals(leverage.index)):
+        raise ValueError("the raw months, the estimate and the leverage are on the same months")
+    r = raw.to_numpy(dtype=float)
+    threshold = -sigmas * estimate.to_numpy(dtype=float) / np.sqrt(MONTHS_PER_YEAR)
+    large = r < threshold
+    lev = leverage.to_numpy(dtype=float)
+    out = np.empty(len(lev))
+    opened = np.zeros(len(lev), dtype=bool)
+    refused = np.zeros(len(lev), dtype=bool)
+    for i in range(len(lev)):
+        opened[i] = i >= losses and bool(large[i - losses:i].all())
+        if i == 0 or lev[i] >= out[i - 1] or opened[i]:
+            out[i] = lev[i]
+        else:
+            out[i] = out[i - 1]
+            refused[i] = True
+    return pd.DataFrame({"leverage": out, "open": opened, "refused": refused, "large_loss": large},
+                        index=leverage.index)
+
+
+def defer_cut_months(leverage: pd.Series, months: int = 2) -> pd.DataFrame:
+    """defer_cut with the wait set: a cut is refused `months` times in a
+    row and taken on the ask after, at that month's ask.
+
+    Section 28 found the one-month deferral never holds twice and buys the
+    month after the first ask, and closed on the deferral of two, "the
+    rule that would have run November 2008 at September's leverage too."
+    The first `months` consecutive asks for a cut below what the sleeve
+    is running are refused and the sleeve holds; the next is taken at its
+    own ask. A re-lever always passes and clears the count, so nothing is
+    refused more than `months` times in a row and the sleeve never runs
+    more than `months` behind the estimator on the way down. At `months`
+    of 1 this is defer_cut, to the digit.
+
+    Returns the deferred leverage beside whether a deferred cut was taken
+    going into each month (`open`) and whether a cut was held back that
+    month (`refused`).
+    """
+    if months < 1:
+        raise ValueError("the deferral waits for at least one month")
+    lev = leverage.to_numpy(dtype=float)
+    out = np.empty(len(lev))
+    taken = np.zeros(len(lev), dtype=bool)
+    refused = np.zeros(len(lev), dtype=bool)
+    pending = 0
+    for i in range(len(lev)):
+        if i == 0 or lev[i] >= out[i - 1]:
+            out[i] = lev[i]
+            pending = 0
+        elif pending >= months:
+            out[i] = lev[i]
+            taken[i] = True
+            pending = 0
+        else:
+            out[i] = out[i - 1]
+            refused[i] = True
+            pending += 1
+    return pd.DataFrame({"leverage": out, "open": taken, "refused": refused}, index=leverage.index)
+
+
 def statarb_trailing_vol(path: str = "sleeves/statarb/results/portfolio.json",
                          window_days: int = VOL_WINDOW_DAYS) -> pd.Series:
     """The pairs book's vol from its daily P&L, stamped on the month it sizes.
