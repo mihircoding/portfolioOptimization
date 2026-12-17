@@ -1270,7 +1270,7 @@ def test_the_saved_file_has_section_27_beside_the_rest_and_gives_section_26_back
     saved = json.loads(path.read_text())
     for key in ("loss_run_sweep", "honest_level", "loss_run_verdicts", "second_loss_sweep", "levels_book", "second_loss_verdicts"):
         assert key in saved
-    assert list(saved)[-10:-7] == ["second_loss_sweep", "levels_book", "second_loss_verdicts"]
+    assert list(saved)[-14:-11] == ["second_loss_sweep", "levels_book", "second_loss_verdicts"]
     # section 26's numbers, as written down, and section 27's copies of them
     assert saved["honest_level"]["level_first"] == 2.671203342066697
     assert saved["levels_book"]["sleeves"]["volcarry"]["rms_level"] == saved["honest_level"]["level_first"]
@@ -1566,7 +1566,7 @@ def test_the_saved_file_has_section_28_beside_the_rest_and_gives_section_27_back
     path = Path(__file__).resolve().parents[1] / "results" / "holdout.json"
     saved = json.loads(path.read_text())
     keys = list(saved)
-    assert keys[-10:-3] == ["second_loss_sweep", "levels_book", "second_loss_verdicts",
+    assert keys[-14:-7] == ["second_loss_sweep", "levels_book", "second_loss_verdicts",
                             "confirmation_sweep", "levels_allocator", "level_seeds", "confirmation_verdicts"]
     v = saved["confirmation_verdicts"]
     assert v["reproduced"] == {"section_27_sign_arm": True, "section_27_levels_book_holdout": True,
@@ -1854,7 +1854,7 @@ def test_the_saved_file_has_section_29_beside_the_rest_and_gives_section_28_back
     path = Path(__file__).resolve().parents[1] / "results" / "holdout.json"
     saved = json.loads(path.read_text())
     keys = list(saved)
-    assert keys[-7:] == ["confirmation_sweep", "levels_allocator", "level_seeds", "confirmation_verdicts",
+    assert keys[-11:-4] == ["confirmation_sweep", "levels_allocator", "level_seeds", "confirmation_verdicts",
                          "size_gate_sweep", "normalised_allocator", "size_gate_verdicts"]
     v = saved["size_gate_verdicts"]
     assert v["reproduced"] == {"section_28_four_arms": True, "section_28_run": True, "section_28_tape": True,
@@ -1890,3 +1890,333 @@ def test_the_saved_file_has_section_29_beside_the_rest_and_gives_section_28_back
     assert saved["size_gate_sweep"]["sigmas"] == SIZE_GATE_SIGMAS == 1.0 and saved["size_gate_sweep"]["defer_months"] == DEFER_MONTHS == 2
     assert saved["size_gate_sweep"]["arms"] == list(SIZE_ARMS)
     assert list(saved["normalised_allocator"]["lookbacks"]["6"]["panels"]) == ["unsized", "first 36 rms levels", "shipped sizing at 5x", UNIT_VOL_NAME]
+
+
+# ---------- section 30: the size gate at half and two sigmas, the cut that stops short of the ask, and the unit panel on the seen span ----------
+
+from holdout import (PARTIAL_FRACTION, SEEN_LOOKBACKS, THRESHOLD_ARMS, THRESHOLD_GRID, THRESHOLD_MONTHS, THRESHOLD_SIGMAS,
+                     gate_thresholds, print_threshold_gate, seen_unit_panel_study, split_scores, threshold_gate_sweep,
+                     threshold_gate_verdicts)
+from multi_strategy import opening_threshold, partial_cut
+
+
+def test_the_opening_threshold_is_the_whole_sweep_over_the_sigma_in_one_number_a_month():
+    idx = pd.date_range("2007-01-31", periods=10, freq="ME")
+    raw = pd.Series([0.004, -0.001, -0.002, 0.005, -0.020, -0.012, 0.036, -0.015, -0.014, 0.003], index=idx)
+    vol = pd.Series([0.02] * 10, index=idx)                       # a sigma-month is 0.577%
+    lev = pd.Series([5.0, 4.5, 4.0, 4.6, 3.5, 3.0, 2.5, 4.2, 3.9, 3.6], index=idx)
+    thr = opening_threshold(raw, vol, 2)
+    assert thr.index.equals(idx) and thr.iloc[:2].isna().all()
+    # a pair of losses gets the smaller of the two in sigma-months, anything else is NaN: the finite months are the sign gate's pairs
+    assert thr.notna().tolist() == [False, False, False, True, False, False, True, False, False, True]
+    assert thr.loc[idx[3]] == pytest.approx(0.001 / (0.02 / np.sqrt(12)))        # Feb's basis point, the smaller of Feb and Mar
+    assert thr.loc[idx[6]] == pytest.approx(0.012 / (0.02 / np.sqrt(12)))        # Jun, the smaller of May and Jun
+    assert thr.loc[idx[9]] == pytest.approx(0.014 / (0.02 / np.sqrt(12)))
+    assert thr.notna().sum() == wait_for_second_loss(raw, lev, 2)["open"].sum()
+    # the gate at s opens exactly where the threshold is above s, at every s
+    for s in (0.05, 0.1, 0.5, 1.0, 2.0, 2.3, 3.0):
+        g = wait_for_large_losses(raw, vol, lev, 2, s)
+        assert g["open"].tolist() == (thr > s).fillna(False).tolist(), s
+    # so a sigma between two pairs is a gate that opens into one and not the other
+    assert (thr > 0.2).sum() == 2 and (thr > 2.1).sum() == 1 and (thr > 2.5).sum() == 0
+    # three losses wait for three
+    assert opening_threshold(raw, vol, 3).notna().tolist() == [False] * 10
+    with pytest.raises(ValueError):
+        opening_threshold(raw, vol, 0)
+    with pytest.raises(ValueError):
+        opening_threshold(raw, vol.iloc[1:], 2)
+
+
+def test_the_partial_cut_stops_short_of_the_ask_and_at_a_full_fraction_is_the_gate_it_was_handed():
+    idx = pd.date_range("2007-01-31", periods=10, freq="ME")
+    raw = pd.Series([0.004, -0.001, -0.002, 0.005, -0.020, -0.012, 0.036, -0.015, -0.014, 0.003], index=idx)
+    lev = pd.Series([5.0, 4.5, 4.0, 4.6, 3.5, 3.0, 1.0, 4.2, 3.9, 3.6], index=idx)
+    sign = wait_for_second_loss(raw, lev, 2)
+    mid = partial_cut(lev, sign["open"], 0.5, "midpoint")
+    half = partial_cut(lev, sign["open"], 0.5, "fixed")
+    assert list(mid.columns) == ["leverage", "open", "refused", "short"] and mid.index.equals(idx)
+    assert mid["open"].tolist() == sign["open"].tolist() == half["open"].tolist()
+    # the gate opens into Apr (ask 4.6 under the 5.0 held: midpoint 4.8, half of 5.0 is 2.5 so the fixed cut is the ask), Jul (ask 1.0
+    # under 4.8: midpoint 2.9; half of 4.6 is 2.3, above the ask) and Oct (ask 3.6 under 4.2: midpoint 3.9, half is 2.1 so the ask)
+    assert sign["leverage"].tolist() == [5.0, 5.0, 5.0, 4.6, 4.6, 4.6, 1.0, 4.2, 4.2, 3.6]
+    assert mid["leverage"].tolist() == pytest.approx([5.0, 5.0, 5.0, 4.8, 4.8, 4.8, 2.9, 4.2, 4.2, 3.9])
+    assert half["leverage"].tolist() == pytest.approx([5.0, 5.0, 5.0, 4.6, 4.6, 4.6, 2.3, 4.2, 4.2, 3.6])
+    assert mid["short"].tolist() == [False, False, False, True, False, False, True, False, False, True]
+    assert half["short"].tolist() == [False, False, False, False, False, False, True, False, False, False]
+    # a cut on a closed gate is refused as the sign gate refuses it; a re-lever passes whole
+    assert mid["refused"].tolist() == sign["refused"].tolist() == half["refused"].tolist()
+    # ordered: the ask, the gate, the halved cut, the midpoint, in every month
+    assert (lev <= sign["leverage"] + 1e-12).all() and (sign["leverage"] <= half["leverage"] + 1e-12).all()
+    assert (half["leverage"] <= mid["leverage"] + 1e-12).all()
+    # at a fraction of one either mode is the gate to the digit; at a quarter the midpoint cut is a quarter of the way
+    for mode in ("midpoint", "fixed"):
+        pd.testing.assert_frame_equal(partial_cut(lev, sign["open"], 1.0, mode)[["leverage", "open", "refused"]], sign)
+    assert partial_cut(lev, sign["open"], 0.25, "midpoint")["leverage"].iloc[3] == pytest.approx(5.0 - 0.25 * 0.4)
+    assert partial_cut(lev, sign["open"], 0.25, "fixed")["leverage"].iloc[6] == pytest.approx(0.75 * 4.6)
+    # a gate that never opens is the pure ratchet in either mode
+    never = partial_cut(lev, pd.Series(False, index=idx), 0.5, "midpoint")
+    assert never["leverage"].tolist() == [5.0] * 10 and never["refused"].sum() == 9
+    for bad in (dict(fraction=0.0), dict(fraction=1.5), dict(mode="thirds")):
+        with pytest.raises(ValueError):
+            partial_cut(lev, sign["open"], **{"fraction": 0.5, "mode": "midpoint", **bad})
+    with pytest.raises(ValueError):
+        partial_cut(lev, sign["open"].iloc[1:], 0.5, "midpoint")
+
+
+def test_the_threshold_sweep_carries_section_29s_three_arms_to_the_digit_and_orders_the_four_it_adds(monkeypatch):
+    x = _run_tape()
+    x.iloc[39] = 0.005
+    _patch(monkeypatch)
+    run = tuple(f"{d:%Y-%m}" for d in x.index[40:43])
+    year = ("run year", f"{x.index[32]:%Y-%m-01}", f"{x.index[43]:%Y-%m-%d}")
+    later = ("later", f"{x.index[50]:%Y-%m-01}", f"{x.index[61]:%Y-%m-%d}")
+    out = threshold_gate_sweep(x, (year, later), run, (6, 12), losses=2, sigmas=1.0, thresholds={"size_half": 0.5, "size_two": 2.0},
+                               fraction=0.5, cap=10.0, target=0.10)
+    ref = size_gate_sweep(x, (year, later), run, (6, 12), losses=2, rises=2, sigmas=1.0, defer_months=2, cap=10.0, target=0.10)
+    assert out["arms"] == list(THRESHOLD_ARMS) == ["sized", "sign", "size", "size_half", "size_two", "midpoint", "halved"]
+    assert out["thresholds"] == dict(THRESHOLD_SIGMAS) == {"size_half": 0.5, "size_two": 2.0} and out["fraction"] == PARTIAL_FRACTION == 0.5
+    shared = ("sized", "sign", "size")
+    for span in ("run year", "later"):
+        for w in ("6", "12"):
+            for est, c in out["spans"][span]["windows"][w].items():
+                r = ref["spans"][span]["windows"][w][est]
+                for arm in shared:
+                    for k, val in r[arm].items():
+                        assert c[arm][k] == val or c[arm][k] == pytest.approx(val, rel=1e-12), (span, w, est, arm, k)
+                # a smaller sigma is more openings and never more leverage; a larger is fewer and never less
+                assert c["size_half"]["opens"] >= c["size"]["opens"] >= c["size_two"]["opens"]
+                assert c["size_half"]["mean_leverage"] <= c["size"]["mean_leverage"] + 1e-12 <= c["size_two"]["mean_leverage"] + 2e-12
+                assert c["size_half"]["mean_leverage"] >= c["sign"]["mean_leverage"] - 1e-12
+                # the partial cuts open where the sign gate opens and sit at or above it, the halved under the midpoint
+                assert c["midpoint"]["opens"] == c["halved"]["opens"] == c["sign"]["opens"]
+                assert c["sign"]["mean_leverage"] <= c["halved"]["mean_leverage"] + 1e-12 <= c["midpoint"]["mean_leverage"] + 2e-12
+                assert c["sign"]["leverage_into_worst"] <= c["halved"]["leverage_into_worst"] + 1e-12 <= c["midpoint"]["leverage_into_worst"] + 2e-12
+                assert "cuts_short" in c["midpoint"] and "cuts_short" in c["halved"] and "cuts_short" not in c["sign"]
+                if span == "run year":
+                    # into the third loss the midpoint is the midpoint of what it held and the ask, whenever the gate opened there
+                    m, s = c["midpoint"], c["sized"]
+                    if c["sign"]["leverage_into_each"][2] == pytest.approx(s["leverage_into_each"][2]) and m["leverage_into_each"][1] > s["leverage_into_each"][2]:
+                        assert m["leverage_into_each"][2] == pytest.approx((m["leverage_into_each"][1] + s["leverage_into_each"][2]) / 2)
+    for w in ("6", "12"):
+        for est, t in out["tape"][w].items():
+            for arm in shared:
+                for k, val in ref["tape"][w][est][arm].items():
+                    assert t[arm][k] == val or t[arm][k] == pytest.approx(val, rel=1e-12), (w, est, arm, k)
+            assert t["size_half"]["opens"] >= t["size"]["opens"] >= t["size_two"]["opens"]
+            assert set(t["size_half"]["open_months"]) >= set(t["size"]["open_months"]) >= set(t["size_two"]["open_months"])
+            assert t["midpoint"]["open_months"] == t["halved"]["open_months"] and len(t["midpoint"]["open_months"]) == t["sign"]["opens"]
+            assert t["midpoint"]["cuts_short"] == len(t["midpoint"]["short_months"]) and t["halved"]["cuts_short"] <= t["midpoint"]["cuts_short"]
+            assert t["midpoint"]["share_above_estimator"] >= t["halved"]["share_above_estimator"] - 1e-12 >= t["sign"]["share_above_estimator"] - 2e-12
+            assert "short_months" not in t["sign"] and "large_losses" not in t["midpoint"]
+
+
+def test_gate_thresholds_name_the_months_count_the_grid_and_agree_with_the_gate_at_every_sigma(monkeypatch):
+    x = _run_tape()
+    _patch(monkeypatch)
+    months = (f"{x.index[42]:%Y-%m}", f"{x.index[43]:%Y-%m}", "2020-03", "2022-03")
+    grid = (0.1, 0.5, 1.0, 2.0, 3.0)
+    th = gate_thresholds(x, (6, 12), loss_run_estimators(), 2, months, grid, 10.0, 0.10)
+    assert th["months"] == list(months) and th["grid"] == list(grid) and set(th["rows"]) == {"6", "12"}
+    for w in ("6", "12"):
+        for est, (e, kwargs) in loss_run_estimators().items():
+            r = th["rows"][w][est]
+            own = frames(x, target=0.10, volcarry_window=int(w), estimator=e, estimator_kwargs=kwargs or None)["volcarry"]
+            thr = opening_threshold(own["raw"], own["vol"], 2)
+            assert r["months"] == len(own) and r["first"] == f"{own.index[0]:%Y-%m}"
+            assert r["pairs"] == {f"{t:%Y-%m}": float(v) for t, v in thr.dropna().items()}
+            # the count on the grid is the gate's own count at that sigma
+            for s in grid:
+                g = wait_for_large_losses(own["raw"], own["vol"], own["leverage"].clip(upper=10.0), 2, s)
+                assert r["opens_on_grid"][f"{s:g}"] == int(g["open"].sum()), (w, est, s)
+            # the third loss follows two losses, so it is named with its threshold; a month off the tape is None
+            third = r["named"][months[0]]
+            assert third["threshold"] == pytest.approx(min(third["prior_in_sigmas"])) and len(third["prior_raw"]) == 2
+            assert all(v < 0 for v in third["prior_raw"]) and r["named"]["2020-03"] is None and r["march_band"] is None
+            assert r["max_threshold"] == pytest.approx(max(r["pairs"].values())) and r["max_threshold_month"] in r["pairs"]
+    # on a tape that holds the two Marches the band is the two thresholds, exists when the 2020 one is larger, and holds a half or not
+    y = pd.Series(0.004, index=pd.date_range("2019-01-31", periods=48, freq="ME"), name="ret")
+    y.iloc[12:14] = [-0.0011, -0.0087]       # Jan and Feb 2020
+    y.iloc[36:38] = [-0.0001, -0.0006]       # Jan and Feb 2022
+    th2 = gate_thresholds(y, (6,), {"std": ("std", {})}, 2, ("2020-03", "2022-03"), (0.5,), 10.0, 0.10)
+    r = th2["rows"]["6"]["std"]
+    assert r["march_band"] == [r["named"]["2022-03"]["threshold"], r["named"]["2020-03"]["threshold"]] and r["band_exists"]
+    assert r["half_in_band"] == (r["march_band"][0] <= 0.5 < r["march_band"][1])
+    assert "2020-03" in r["opens_with_march_2020"] and "2022-03" not in r["opens_with_march_2020"]
+
+
+def test_the_seen_unit_panel_gives_section_19s_shipped_paths_back_and_splits_the_seen_months_from_the_holdout(monkeypatch):
+    volcarry, shipped, first_new = _patch(monkeypatch, n=108)      # long enough that a 24-month lookback trades seen months
+    since = f"{first_new:%Y-%m-01}"
+    seen = seen_unit_panel_study(volcarry, (24, 12), 0.10, 5.0, since, window=36, beta_window=36)
+    assert seen["unit_panel"] == UNIT_VOL_NAME and seen["shipped_panel"] == "shipped sizing at 5x" and set(seen["lookbacks"]) == {"24", "12"}
+    panel = capped_panel(frames(volcarry, target=0.10, window=36, beta_window=36))
+    assert seen["panel_months"] == len(panel) and seen["first"] == f"{panel.index[0]:%Y-%m}"
+    for lb, d in seen["lookbacks"].items():
+        paths, _ = walk_forward_paths(panel, int(lb))
+        ref = split_scores(paths, since)
+        assert list(d["panels"]) == ["unsized", "shipped sizing at 5x", UNIT_VOL_NAME]
+        # the shipped panel's seen, holdout and all are section 19's split, performance key by key
+        for part in ("seen", "holdout", "all"):
+            mine = d["panels"]["shipped sizing at 5x"][part]
+            assert mine["months"] == ref[part]["months"] and mine["first"] == ref[part]["first"]
+            for s in ref[part]["schemes"]:
+                for k in ("sharpe", "ann_vol", "ann_return", "worst_month"):
+                    assert mine["schemes"][s][k] == pytest.approx(ref[part]["schemes"][s][k], rel=1e-12, abs=1e-15), (lb, part, s, k)
+        assert d["seen_months"] + d["panels"]["unsized"]["holdout"]["months"] == d["traded_months"] == len(paths)
+        assert d["traded_from"] == f"{paths.index[0]:%Y-%m}"
+        # the sleeve vols, the leverage and the cap's share are read on the seen months and on all of them
+        for part in ("seen", "all"):
+            assert set(d["sleeve_vols"][part]) == set(d["panels"]) and set(d["share_cap_binds"][part]) == {"statarb", "volcarry", "xsmom"}
+            assert all(0 <= x <= 1 for x in d["share_cap_binds"][part].values())
+        unit = capped_panel(frames(volcarry, target=0.10, window=36, beta_window=36), np.inf).loc[paths.index]
+        assert d["sleeve_vols"]["all"][UNIT_VOL_NAME]["volcarry"] == pytest.approx(performance(unit["volcarry"])["ann_vol"], rel=1e-9)
+        for s, x in d["exposures"].items():
+            for part in ("seen", "all"):
+                assert sum(x[part]["mean_weights_unit"].values()) == pytest.approx(1.0, abs=1e-3)
+                assert sum(x[part]["mean_mix_unit"].values()) == pytest.approx(1.0, abs=1e-9)
+                assert x[part]["mean_mix_gap_unit_vs_unsized"] == pytest.approx(
+                    max(abs(x[part]["mean_mix_unit"][c] - x[part]["mean_weights_unsized"][c]) for c in x[part]["mean_mix_unit"]))
+                assert x[part]["max_gap_unit_vs_unsized"] >= x[part]["mean_mix_gap_unit_vs_unsized"] - 1e-9
+        ew = d["exposures"]["equal weight"]["seen"]
+        assert ew["mean_weights_unit"] == pytest.approx({c: 1 / 3 for c in ew["mean_weights_unit"]}, abs=1e-3)
+        assert set(d["solver_refusals"]) == set(d["panels"]) and all(set(r) == set(allocators()) for r in d["solver_refusals"].values())
+
+
+def test_the_threshold_verdicts_score_the_seven_and_the_section_writes_beside_the_file(monkeypatch, tmp_path, capsys):
+    volcarry, shipped, first_new = _patch(monkeypatch, n=108)
+    volcarry.iloc[39:44] = [0.005, -0.020, -0.012, -0.015, 0.036]
+    since = f"{first_new:%Y-%m-01}"
+    run = tuple(f"{d:%Y-%m}" for d in volcarry.index[40:43])
+    year = ("run year", f"{volcarry.index[31]:%Y-%m-01}", f"{volcarry.index[42]:%Y-%m-%d}")
+    spans = (year, ("2020", f"{volcarry.index[50]:%Y-%m-01}", f"{volcarry.index[61]:%Y-%m-%d}"),
+             ("2022", f"{volcarry.index[70]:%Y-%m-01}", f"{volcarry.index[81]:%Y-%m-%d}"), ("2025 holdout", None, None))
+    monkeypatch.setattr("holdout.HOLDOUT_FROM", since)
+    sweep = threshold_gate_sweep(volcarry, spans, run, (6, 12), cap=10.0, target=0.10)
+    th = gate_thresholds(volcarry, (6, 12), loss_run_estimators(), 2, THRESHOLD_MONTHS, THRESHOLD_GRID, 10.0, 0.10)
+    seen = seen_unit_panel_study(volcarry, (24, 12), 0.10, 5.0, since, window=36, beta_window=36)
+    v = threshold_gate_verdicts(sweep, th, seen)
+    assert v["reproduced"] is None and v["windows"] == [6, 12] and v["estimators"] == list(LOSS_RUN_ORDER) and v["arms"] == list(THRESHOLD_ARMS)
+    for key in ("march_2020_threshold_0.3_to_0.8_on_sizing_rows", "march_2022_threshold_under_0.1_everywhere", "march_band_exists_everywhere",
+                "half_march_is_sized_where_open", "two_6mo_std_2008_drawdown_under_minus_33pct", "half_opens_4_to_10_everywhere",
+                "half_opens_subset_of_sign_everywhere", "half_never_below_sign_everywhere", "two_above_share_90pct_where_never_opens",
+                "two_mean_over_above_size_everywhere", "two_tape_sharpe_within_0.25_of_sized_everywhere", "halved_net_below_sign_where_half",
+                "sign_rules_2008_sharpe_within_0.10_everywhere", "halved_march_2020_within_2pts_of_sign_everywhere",
+                "partial_april_2025_at_or_above_sign_everywhere", "partial_2022_within_0.10_of_raw_everywhere",
+                "partial_open_where_sign_opens_everywhere", "midpoint_above_share_over_sign_2_to_15pts_everywhere",
+                "halved_above_share_within_5pts_of_sign_everywhere", "midpoint_max_over_above_sign_somewhere", "midpoint_vol_above_sign_everywhere",
+                "partial_tape_sharpe_within_0.15_of_sign_everywhere", "seen_cap_binds_over_90pct_at_24", "seen_cap_binds_55_to_75pct_at_12",
+                "seen_minvar_hrp_mix_within_0.15_of_unsized_everywhere", "seen_invvol_rp_mix_within_0.10_of_unsized_everywhere",
+                "seen_equal_weight_vol_mix_over_50pct_at_24", "seen_equal_weight_unit_above_capped_at_24",
+                "holdout_equal_weight_unit_below_capped_everywhere"):
+        assert isinstance(v[key], (bool, np.bool_)), key
+    for key in ("half_2008_is_sign_count", "october_2008_under_two_sigmas_count", "two_closed_through_2008_count", "two_2008_net_zero_count",
+                "two_2008_sharpe_above_sign_count", "two_2008_drawdown_deepest_count", "half_in_march_band_count", "half_opens_into_march_2020_count",
+                "half_opens_into_march_2022_count", "half_2020_drawdown_between_sized_and_size_count", "two_opens_into_april_2020_count",
+                "two_opens_elsewhere_count", "two_never_opens_count", "two_tape_drawdown_deepest_count", "midpoint_nov_is_midpoint_count",
+                "midpoint_dec_is_midpoint_count", "halved_nov_is_half_sep_count", "halved_dec_is_ask_count", "halved_is_sign_2008_count",
+                "midpoint_net_above_sign_count", "midpoint_march_2020_between_sign_and_size_count", "midpoint_2020_drawdown_between_sign_and_size_count",
+                "sign_halved_midpoint_2020_sharpe_order_count", "partial_april_2025_within_1x_of_sign_count", "midpoint_vol_under_size_count"):
+        assert isinstance(v[key], (int, np.integer)) and 0 <= v[key] <= 12, key
+    assert 0 <= v["partial_april_2020_above_sign_count"] <= 20
+    # structural on any tape: the ordering of the seven arms, the partial cuts' openings, the thresholds' agreement with the gate
+    assert v["half_never_below_sign_everywhere"] and v["half_opens_subset_of_sign_everywhere"] and v["two_mean_over_above_size_everywhere"]
+    assert v["partial_open_where_sign_opens_everywhere"] and v["partial_april_2025_at_or_above_sign_everywhere"]
+    assert v["max_over_sized"]["midpoint"] >= v["max_over_sized"]["halved"] - 1e-12 >= v["max_over_sized"]["sign"] - 2e-12
+    assert v["max_over_sized"]["size_two"] >= v["max_over_sized"]["size"] - 1e-12 >= v["max_over_sized"]["size_half"] - 2e-12
+    # the named months are not on this tape, so the thresholds read NaN and nothing opens into them
+    assert all(v["named_thresholds"][w][e]["2020-03"] is None for w in (6, 12) for e in v["estimators"])
+    assert v["half_opens_into_march_2020_count"] == 0 and v["half_in_march_band_count"] == 0 and not v["march_band_exists_everywhere"]
+    assert set(v["seen_mix"]) == {"24", "12"} and set(v["open_months"]) == {"size", "size_half", "size_two", "midpoint", "halved"}
+    # with sections 29 and 19 in hand, section 29's three arms, its tape and its open months, and section 19's shipped panel are checked
+    ref = size_gate_sweep(volcarry, spans, run, (6, 12), cap=10.0, target=0.10)
+    panel = capped_panel(frames(volcarry, target=0.10, window=36, beta_window=36))
+    lookbacks = {str(lb): split_scores(walk_forward_paths(panel, lb)[0], since) for lb in (24, 12)}
+    saved = {"size_gate_sweep": ref, "lookbacks": lookbacks}
+    rep = threshold_gate_verdicts(sweep, th, seen, saved)["reproduced"]
+    assert rep == {"section_29_three_arms": True, "section_29_run": True, "section_29_tape": True, "section_29_open_months": True,
+                   "section_19_shipped_panel": True, "section_19_shipped_panel_solved_to_1e-6": True,
+                   "section_19_shipped_panel_solved_gap": rep["section_19_shipped_panel_solved_gap"]}
+    assert rep["section_19_shipped_panel_solved_gap"] < 1e-9
+    saved["size_gate_sweep"]["tape"]["6"]["std"]["size"]["large_losses"] += 1
+    saved["lookbacks"]["24"]["seen"]["schemes"]["equal weight"]["sharpe"] += 1e-6
+    rep = threshold_gate_verdicts(sweep, th, seen, saved)["reproduced"]
+    assert rep["section_29_open_months"] is False and rep["section_19_shipped_panel"] is False and rep["section_29_three_arms"] is True
+    print_threshold_gate(sweep, th, seen, v)
+    out = capsys.readouterr().out
+    assert "HALF AND TWO SIGMAS" in out and "THE UNIT PANEL ON THE SEEN SPAN" in out and "the predictions:" in out
+    assert "the threshold: the largest sigma" in out and "opened into:" in out
+    # --threshold-gate writes beside what is in the file and touches nothing else
+    monkeypatch.setattr("holdout.LOSS_RUN_SPAN", spans[0])
+    monkeypatch.setattr("holdout.STRESS_SPANS", spans[1:])
+    monkeypatch.setattr("holdout.LOSS_RUN", run)
+    monkeypatch.setattr("holdout.SEEN_LOOKBACKS", (24, 12))
+    monkeypatch.setattr("holdout.OUT", str(tmp_path / "holdout.json"))
+    before = {"holdout_from": since, "something_else": [1, 2, 3]}
+    (tmp_path / "holdout.json").write_text(json.dumps(before, indent=1))
+    holdout.main_threshold_gate_only()
+    text = (tmp_path / "holdout.json").read_text()
+    written = json.loads(text)
+    assert set(written) == set(before) | {"threshold_gate_sweep", "gate_thresholds", "seen_unit_panel", "threshold_gate_verdicts"}
+    assert text.startswith(json.dumps(before, indent=1)[:-2])
+    assert written["threshold_gate_verdicts"]["reproduced"] is None
+    assert written["threshold_gate_sweep"]["run"] == list(run) and written["threshold_gate_sweep"]["arms"] == list(THRESHOLD_ARMS)
+    assert written["gate_thresholds"]["months"] == list(THRESHOLD_MONTHS) and written["seen_unit_panel"]["unit_panel"] == UNIT_VOL_NAME
+
+
+def test_the_saved_file_has_section_30_beside_the_rest_and_gives_section_29_back_to_the_digit():
+    path = Path(__file__).resolve().parents[1] / "results" / "holdout.json"
+    saved = json.loads(path.read_text())
+    keys = list(saved)
+    assert keys[-7:] == ["size_gate_sweep", "normalised_allocator", "size_gate_verdicts",
+                         "threshold_gate_sweep", "gate_thresholds", "seen_unit_panel", "threshold_gate_verdicts"]
+    v = saved["threshold_gate_verdicts"]
+    rep = v["reproduced"]
+    assert rep["section_29_three_arms"] and rep["section_29_run"] and rep["section_29_tape"] and rep["section_29_open_months"]
+    # section 19's four closed-form rules to the digit; its two SLSQP rules to the solver's tolerance, since that file was written on
+    # another scipy build
+    assert rep["section_19_shipped_panel"] and rep["section_19_shipped_panel_solved_to_1e-6"] and rep["section_19_shipped_panel_solved_gap"] < 1e-6
+    sweep, old = saved["threshold_gate_sweep"], saved["size_gate_sweep"]
+    assert sweep["arms"] == list(THRESHOLD_ARMS) and sweep["thresholds"] == {"size_half": 0.5, "size_two": 2.0} and sweep["fraction"] == 0.5
+    for span, sp in old["spans"].items():
+        for w, rows in sp["windows"].items():
+            for est, row in rows.items():
+                mine = sweep["spans"][span]["windows"][w][est]
+                for arm in ("sized", "sign", "size"):
+                    for k in ("sharpe", "mean_leverage", "max_drawdown", "leverage_into_worst", "ann_vol", "worst_month_return"):
+                        assert mine[arm][k] == row[arm][k], (span, w, est, arm, k)
+                    if span == old["run_span"]:
+                        assert mine[arm]["leverage_into_each"] == row[arm]["leverage_into_each"]
+                        assert mine[arm]["net_of_cutting"] == row[arm]["net_of_cutting"]
+    for w, rows in old["tape"].items():
+        for est, t in rows.items():
+            for arm in ("sized", "sign", "size"):
+                assert sweep["tape"][w][est][arm] == t[arm], (w, est, arm)
+    # section 29's 2008 cells on the 6-month std and its whole-frame statistics, as written down
+    c = sweep["spans"]["2008"]["windows"]["6"]["std"]
+    assert [round(x, 4) for x in c["size"]["leverage_into_each"]] == [8.3293, 8.3293, 2.6641, 2.7675]
+    assert round(c["size"]["net_of_cutting"], 5) == -0.11757 and round(c["size"]["sharpe"], 4) == 0.1123 and round(c["size"]["max_drawdown"], 4) == -0.2772
+    t = sweep["tape"]["6"]["std"]["size"]
+    assert t["large_losses"] == 14 and round(t["share_open"], 5) == 0.01351 and round(t["share_above_estimator"], 4) == 0.6306
+    assert round(t["max_over_sized"], 4) == 4.0831 and t["max_over_sized_month"] == "2025-10" and t["longest_hold"] == 26
+    assert round(t["sharpe"], 4) == 2.0885 and round(t["ann_vol"], 4) == 0.1836 and t["open_months"] == ["2008-11", "2008-12", "2020-04"]
+    # what section 30 found: half a sigma is the one-sigma gate at every cell, two sigmas never opens at ten, the midpoint's 2008
+    for w, rows in sweep["tape"].items():
+        for est, t in rows.items():
+            assert t["size_half"]["open_months"] == t["size"]["open_months"] == ["2008-11", "2008-12", "2020-04"]
+            assert t["size_half"]["sharpe"] == t["size"]["sharpe"] and t["size_half"]["mean_over_sized"] == t["size"]["mean_over_sized"]
+    assert v["half_2008_is_sign_count"] == 12 and v["half_opens_into_march_2020_count"] == 0 and v["half_in_march_band_count"] == 0
+    assert v["two_never_opens_count"] == 10 and v["two_never_opens_at"] == [f"{e} {w}" for w in (6, 12) for e in LOSS_RUN_ORDER
+                                                                            if (w, e) not in ((6, "month_flat"), (12, "std"))]
+    assert sweep["tape"]["12"]["std"]["size_two"]["open_months"] == ["2020-04"] and sweep["tape"]["6"]["month_flat"]["size_two"]["open_months"] == ["2008-11", "2008-12"]
+    assert [round(x, 2) for x in c["midpoint"]["leverage_into_each"]] == [8.33, 8.33, 5.5, 4.13]
+    assert [round(x, 2) for x in c["halved"]["leverage_into_each"]] == [8.33, 8.33, 4.16, 2.77]
+    assert [round(x, 2) for x in c["size_two"]["leverage_into_each"]] == [8.33] * 4 and abs(c["size_two"]["net_of_cutting"]) < 1e-12
+    th = saved["gate_thresholds"]["rows"]["6"]["std"]
+    assert round(th["named"]["2020-03"]["threshold"], 2) == 0.22 and round(th["named"]["2022-03"]["threshold"], 3) == 0.018
+    assert round(th["named"]["2008-11"]["threshold"], 2) == 1.04 and th["half_in_band"] is False and th["band_exists"] is True
+    assert th["opens_with_march_2020"] == ["2008-11", "2008-12", "2016-02", "2020-03", "2020-04"]
+    seen = saved["seen_unit_panel"]
+    assert list(seen["lookbacks"]) == [str(lb) for lb in SEEN_LOOKBACKS] == ["24", "12"] and seen["panel_months"] == 56
+    assert seen["lookbacks"]["24"]["seen_months"] == 19 and seen["lookbacks"]["12"]["seen_months"] == 31
+    assert seen["lookbacks"]["24"]["share_cap_binds"]["seen"]["volcarry"] == 1.0
+    assert round(seen["lookbacks"]["24"]["panels"]["shipped sizing at 5x"]["seen"]["schemes"]["equal weight"]["sharpe"], 4) == 2.6699

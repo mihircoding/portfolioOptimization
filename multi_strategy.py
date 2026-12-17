@@ -1553,6 +1553,83 @@ def defer_cut_months(leverage: pd.Series, months: int = 2) -> pd.DataFrame:
     return pd.DataFrame({"leverage": out, "open": taken, "refused": refused}, index=leverage.index)
 
 
+def opening_threshold(raw: pd.Series, estimate: pd.Series, losses: int = 2) -> pd.Series:
+    """The largest sigma at which the gate on the size of the loss opens
+    into each month: the smaller of the `losses` months before it, each
+    in estimator-sigma months, or NaN when any of them was not a loss.
+
+    wait_for_large_losses at `sigmas` of s opens into a month exactly when
+    this is above s, so the whole sweep over the threshold is in one
+    number a month: the months with a finite value are the sign gate's
+    openings, and a threshold between two of them is a gate that opens
+    into one and not the other. The first `losses` months of the frame
+    are NaN, since the estimate did not exist before the frame.
+    """
+    if losses < 1:
+        raise ValueError("the gate waits for at least one loss")
+    if not raw.index.equals(estimate.index):
+        raise ValueError("the raw months and the estimate are on the same months")
+    with np.errstate(divide="ignore", invalid="ignore"):
+        # a zero estimate makes any loss infinitely large, which is what the gate does with it too
+        sig = -raw.to_numpy(dtype=float) / (estimate.to_numpy(dtype=float) / np.sqrt(MONTHS_PER_YEAR))
+    out = np.full(len(sig), np.nan)
+    for i in range(losses, len(sig)):
+        prior = sig[i - losses:i]
+        if (prior > 0).all():
+            out[i] = prior.min()
+    return pd.Series(out, index=raw.index)
+
+
+def partial_cut(leverage: pd.Series, opened: pd.Series, fraction: float = 0.5,
+                mode: str = "midpoint") -> pd.DataFrame:
+    """A gate that, when it opens, cuts part of the way instead of to the
+    estimator's own ask.
+
+    Every confirmation rule in sections 27 to 29 refuses a cut and then
+    passes the estimator's ask whole, so the month the gate opens is run
+    at whatever the estimate says, which by then holds the losses that
+    opened it. This takes a gate's openings (`opened`, the `open` column
+    of any gate on the same months) and, when the gate is open and the
+    ask is below what the sleeve is running, cuts to a point between:
+
+    - "midpoint": held minus `fraction` of the way to the ask - at 0.5
+      the midpoint between what the sleeve ran and what was asked;
+    - "fixed": the larger of the ask and (1 - `fraction`) times what the
+      sleeve ran - at 0.5 half of the leverage, floored at the ask, so a
+      cut is never deeper than the estimator's own.
+
+    A re-lever (the ask at or above what the sleeve ran) passes whole and
+    a cut on a closed gate is refused, as in wait_for_second_loss; so
+    with `fraction` of 1 either mode is the gate it was handed, and at
+    any fraction the leverage is at or above the gate's in every month,
+    since a shorter cut leaves more and a refusal holds it. Returns the
+    leverage beside the gate's `open`, whether a cut was `refused`, and
+    whether a cut taken stopped `short` of the ask.
+    """
+    if not 0 < fraction <= 1:
+        raise ValueError("the cut is a fraction of the way to the ask, in (0, 1]")
+    if mode not in ("midpoint", "fixed"):
+        raise ValueError("the cut is to the midpoint or by a fixed fraction")
+    if not opened.index.equals(leverage.index):
+        raise ValueError("the gate and the leverage are on the same months")
+    lev = leverage.to_numpy(dtype=float)
+    is_open = opened.to_numpy(dtype=bool)
+    out = np.empty(len(lev))
+    refused = np.zeros(len(lev), dtype=bool)
+    short = np.zeros(len(lev), dtype=bool)
+    for i in range(len(lev)):
+        if i == 0 or lev[i] >= out[i - 1]:
+            out[i] = lev[i]
+        elif is_open[i]:
+            held = out[i - 1]
+            out[i] = held - fraction * (held - lev[i]) if mode == "midpoint" else max(lev[i], (1 - fraction) * held)
+            short[i] = out[i] > lev[i] + 1e-12
+        else:
+            out[i] = out[i - 1]
+            refused[i] = True
+    return pd.DataFrame({"leverage": out, "open": is_open, "refused": refused, "short": short}, index=leverage.index)
+
+
 def statarb_trailing_vol(path: str = "sleeves/statarb/results/portfolio.json",
                          window_days: int = VOL_WINDOW_DAYS) -> pd.Series:
     """The pairs book's vol from its daily P&L, stamped on the month it sizes.

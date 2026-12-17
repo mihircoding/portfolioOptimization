@@ -345,6 +345,38 @@ section 11 ran on moved those rules' dollars and not their book, and
 the one rule whose book it moved is equal weight, 56% in the vol sleeve
 at 6.4× uncapped and 51% at 5×, which is the +1.78.
 
+Section 30 sweeps the size gate's threshold and cuts to the midpoint,
+and finds half a sigma is the one-sigma gate on every row and two
+sigmas is no gate at all. The sweep is one number a month — the smaller
+of the two losses before it in estimator-sigma months is the largest
+sigma at which the gate opens into it — and the ten pairs the frame can
+see sit in three tiers: 2008's and April 2020 at 1.0 to 2.1, February
+and March 2016 and March 2020 at 0.14 to 0.38, the basis-point pairs
+under 0.08, with nothing between 0.38 and 1.00 on any row. So every
+threshold from four tenths to one is section 29's gate, the one that
+opens into March 2020 without opening into March 2022 is a fifth of a
+sigma and takes February 2016 with it, and at two sigmas October 2008
+is 1.0 to 1.8 sigma-months on eleven rows, so the gate never opens on
+ten: it ran 2008 at September's 8.33× for the raw +0.35, 2020 at 10×
+for the raw +0.98 with a −27% March, and the whole frame at a Sharpe
+above the sized row's on eleven rows of twelve, at 16% to 21% of vol
+and a −34% drawdown — what the sizing buys on this sleeve is vol and
+drawdown, not Sharpe. The cut that stops at the midpoint is the first
+rule in four sections above both the sign gate and the sized row in
+2020, at twelve cells and eleven, and it is above them by holding more
+into March, not less: April to December 2020 at twice the ask, +7.74%
+raw with one basis-point loss, was worth more than March at 7.3× cost.
+The halved cut is the sign gate at eight cells of twelve in 2008 and
+within 0.03 of it on every frame Sharpe, since a cut by half floored at
+the ask is the ask whenever the ask is over half. And on the span
+section 11 was read on, the unit panel hands min variance and HRP's mix
+back to within 0.08 of the unsized and moves equal weight's by 0.29, as
+it did on the holdout; the 36-month std had the vol sleeve at 9.8% on a
+10% target over those months, and the cap it never needed there was
+worth 0.38 of Sharpe on the thirteen months after. Section 19's shipped
+panel comes back to the digit on the four closed-form rules and to 2e-8
+on the two SLSQP ones, which is the solver build and not the data.
+
 [RESULTS.md](RESULTS.md) has the tables, the t-statistic that says in advance
 which of those two regimes you are in, and the check that matters: the overlap
 window contains no 2008 and no March 2020, which inflates the volatility sleeve's
@@ -355,7 +387,7 @@ actually acted on.
 
 ```bash
 pip install -r requirements.txt
-python -m pytest -q                 # 518 passed
+python -m pytest -q                 # 525 passed
 
 # all of it together
 python multi_strategy.py            # allocate across the sleeves, the headline result
@@ -367,6 +399,7 @@ python holdout.py --stress-2008     # the three losses of 2008 at the frames tha
 python holdout.py --second-loss     # the cut that waits for the second loss, the level set on the std, and three sleeves at their own levels
 python holdout.py --confirm         # the gate on the estimate and the deferred cut, the allocator on three constant levels, and the seed at 60 and 120
 python holdout.py --size-gate       # the gate on the size of the loss and the two-month deferral, and the allocator on sleeves at unit trailing vol
+python holdout.py --threshold-gate  # the size gate at half and two sigmas, the cut to the midpoint and by half, and the unit panel on the seen span
 
 # the allocator
 python run_optimization.py          # frontier, walk-forward, Black-Litterman, costs
