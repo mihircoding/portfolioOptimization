@@ -383,11 +383,11 @@ window contains no 2008 and no March 2020, which inflates the volatility sleeve'
 Sharpe by 0.55 — all of it in the risk, almost none in the return the optimizer
 actually acted on.
 
-512 tests.
+541 tests.
 
 ```bash
 pip install -r requirements.txt
-python -m pytest -q                 # 533 passed
+python -m pytest -q                 # 541 passed
 
 # all of it together
 python multi_strategy.py            # allocate across the sleeves, the headline result
@@ -431,6 +431,7 @@ python -m sleeves.volcarry.boundary_study # the plain boundary where the data en
 python -m sleeves.volcarry.spread_cost_study # a vol spread on every re-mark of the hedge vol, and the band at 6- and 12-month blocks
 python -m sleeves.volcarry.remark_threshold_study # charge a re-mark only when it moves the hedge; the sale's spread on the same scale; the plain bootstrap
 python -m sleeves.volcarry.stock_cost_study # the stock a re-mark trades at 1 and 5 bps beside the vol charge; the held arm on the plain vols; the band at a block of two
+python -m sleeves.volcarry.vix_cost_study # the stock cost at k x VIX/20 beside the flat rows; the re-mark's ticket split from the re-hedge's; the held plain arm to 0.05; the bands on a second seed
 python sleeves/volcarry/ssvi_study.py     # one arbitrage-free surface, not six smiles
 python sleeves/volcarry/arbitrage_study.py # butterfly and calendar checks on real quotes
 
@@ -716,6 +717,33 @@ threshold under 0.05 does not replace the cap; and the band at a block of
 two is 0.135 wide, within 0.003 of the block-3 band's 0.132, so the
 narrowing from the plain 0.152 is a lag-one effect in place by a block of
 two.
+The section after charges the stock on the sale's scale, k times VIX over
+20 basis points on each day's shares, and finds the scale is the flat one
+on average: the shipped arm's shares trade at a turnover-weighted VIX of
+19.4 against the tape's 19.7, the breakeven to sold-at is 18.7 against
+18.1 and the sleeve's own is 17.4 against 16.9, a point past on either
+scale. The cost does move to the loud months (correlation +0.83 with the
+sold VIX, the spike months 1.15 times the rest instead of 0.79), but the
+shares a crash month trades are traded before the crash: 98% of March
+2020's turnover is in its first ten days at VIX 32 to 55, so the month
+pays 2.1 flat bps per k and not the 2.9 its average VIX of 58 says, and
+the std falls faster than it did flat because the loud months are the
+carry months. The same section splits each day's trade into the spot
+move's part and the re-mark's and charges them as two tickets instead of
+one: the spot part is the sold-at hedge's turnover to a hundredth of a
+basis point, the re-mark's part is all the extra, and on one ticket 42%
+of it nets away, so on two tickets the exchange rate is 10 bps per
+hundredth of a vol point (one ticket 17) and the shipped arm's breakeven
+is 10.7 bps, six under the sleeve's own: on two tickets the stock cost
+can pick between hedges, on one it cannot. The held plain arm between
+0.02 and 0.05 keeps exactly one March 2020 mark from 0.025 to 0.045, the
+40.7 of March 9, and is at -3.379 there, worse than the plain arm's
+-3.244, with a Sharpe down to 2.073; the cap, not the threshold, is what
+makes March -2.70. And a second seed on every block band is the first to
+within 0.002, with nine seeds putting the block-2 and block-3 widths at
+0.1345 and 0.1309 on a seed standard deviation of 0.003 and no seed of
+nine at any block of two or more with zero inside the band, where the
+plain band holds zero on four seeds of nine.
 
 That P&L series is what `multi_strategy.py` allocates, and the March 2020 number
 is the one section 4 of RESULTS.md is about.

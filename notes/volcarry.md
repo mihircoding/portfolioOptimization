@@ -2081,6 +2081,279 @@ months; the held plain arm between 0.02 and 0.05; and a second seed on
 the block bands, since the differences the last two sections have read
 are of the size a seed moves them. Twenty-seven seconds of compute.
 
+### The stock cost on the sale's scale, the re-mark's ticket, the held plain arm to 0.05, and a second seed
+
+The four things the last section's close named. `vix_cost_study.py`
+runs them on the same 238 months and writes `results/vix_cost_study.json`.
+At no cost its five arms, their flat units and the stock their re-marks
+trade are `stock_cost_study.json`'s month by month with a largest
+difference of 0.0 in every column, its held plain arm at 0.02 and 0.05
+is that file's to the digit with the same re-mark counts, its seed-0
+bands at blocks 1, 2, 3, 6 and 12 are that file's to 1e-12 and its
+seeds 1 to 8 at blocks 2 and 3 are that file's eight widths; the pinned
+numbers are the shipped arm's 0.023910 a month per bp, its breakeven of
+18.147 bps on the mean, March 2020's 1.70002 shares against the 2.36749
+of an average month, and the block-2 width of 0.134802, each equal to
+the saved one to 1e-12, with the std 0.63477 and March 2020 at -2.69806
+again.
+
+The scale first. The last section charged the stock at a flat basis
+point on every share and found the cost lands on the chop months, 0.79
+of the rest in the spike months and 1.7 shares in March 2020 against
+2.4, and closed on the obvious objection: SPY's spread is not flat
+through March 2020 any more than the option's, and the sale's spread
+has scaled with VIX since the first study. So the stock is charged the
+same way, k times VIX over 20 basis points on each day's shares. The
+tape's mean VIX is 19.7, so k = 1 is one basis point on an average day
+and three on an average day of March 2020. With the rate at zero
+`delta_hedge()`'s cash is a plain sum, so a day-varying bps is the
+dollar turnover by day (`turnover_by_day()`, which rebuilds
+`delta_hedge()`'s own cost at one bp from its deltas to 1.6e-17) dotted
+with the day's bps (`vix_bps()`); each arm-month is one number again,
+and the arms at every k and the breakeven in k come through the last
+section's `breakeven_bps()`, with the flat rows rebuilt beside them.
+The second thing is the ticket. The last section's exchange rate was
+ten bps per hundredth of a vol point on the stock the re-marks trade
+and seventeen on the extra turnover an arm actually pays, because the
+re-mark's trade and the spot move's fall on the same day and partly
+cancel; which rate a desk is charged depends on whether its re-mark and
+its re-hedge are one ticket or two. `ticket_turnover_by_day()` splits
+each day's trade into the spot move's part at yesterday's mark and the
+re-mark's part at today's spot, and charges them netted (one ticket,
+the last section's number, which it reproduces to 2.4e-14) and
+separately (two tickets, the two absolute values added). The third is
+`held_hedge_vols()` on the sticky-plain vols at 0.025, 0.03, 0.035,
+0.04 and 0.045, between the 0.02 where March 2020 kept three re-marks
+and the 0.05 where it kept none. The fourth is seed 1 at every block
+beside seed 0, with the band, the share ahead and the width on every
+gap, and seeds 1 to 8 for a width at every block, so a difference read
+between two blocks can be put against what nine seeds say. Seven
+predictions written first; five held. Seventeen seconds.
+
+```
+                                     sold-at   capped  sticky-plain  shipped  eight-capped
+flat unit, a month per bp             0.0234   0.0239       0.0237   0.0239        0.0239
+VIX unit, a month per k               0.0227   0.0232       0.0231   0.0232        0.0232
+  turnover-weighted VIX                19.42    19.43        19.42    19.42         19.42
+two-ticket unit, per bp               0.0234   0.0242       0.0247   0.0243        0.0242
+  the spot move's part                0.0234   0.0236       0.0233   0.0234        0.0235
+  the re-mark's part                 0.00000  0.00063      0.00141  0.00083       0.00075
+  two tickets minus one              0.00000  0.00029      0.00092  0.00035       0.00035
+extra over sold-at, one ticket       0.00000  0.00049      0.00033  0.00049       0.00047
+extra over sold-at, two tickets      0.00000  0.00077      0.00125  0.00084       0.00082
+extra over sold-at, VIX scale        0.00000  0.00048      0.00032  0.00048       0.00046
+
+annualized Sharpe, flat bps / VIX k
+  1                            2.011 / 2.016  2.065 / 2.070  2.043 / 2.048  2.074 / 2.079  2.095 / 2.101
+  2                            1.887 / 1.896  1.940 / 1.950  1.920 / 1.930  1.946 / 1.957  1.967 / 1.978
+  5                            1.512 / 1.533  1.560 / 1.582  1.546 / 1.567  1.559 / 1.583  1.578 / 1.602
+  10                           0.879 / 0.916  0.918 / 0.956  0.914 / 0.951  0.907 / 0.946  0.921 / 0.961
+  20                          -0.409 /-0.328 -0.393 /-0.313 -0.371 /-0.291 -0.415 /-0.333 -0.413 /-0.330
+std at 5                      0.6352 /0.6343 0.6380 /0.6365 0.6454 /0.6441 0.6306 /0.6289 0.6251 /0.6233
+worst month at 5              -2.778 /-2.869 -2.783 /-2.875 -3.325 /-3.421 -2.779 /-2.870 -2.779 /-2.870
+breakeven to sold-at, mean / Sharpe
+  flat, bps                                 25.6 / 25.8   37.7 / 108    18.1 / 18.0   20.7 / 19.1
+  VIX scale, k                              25.8 / 25.7   38.7 / none   18.7 / 18.4   21.2 / 19.4
+  two tickets, bps                          16.1 / 16.1    9.8 / 5.7    10.7 / 11.6   11.9 / 13.4
+own mean is zero at   flat 16.8  VIX 17.3      17.0 / 17.5   17.1 / 17.6   16.9 / 17.4   16.9 / 17.4
+bps on the extra turnover per hundredth of a vol point
+  one ticket / two / on the re-mark stock   16.1/10.1/12.4  40.3/10.5/9.3  16.7/9.8/9.9  17.4/10.0/11.0
+
+shipped minus sold-at, block 3, by k on the VIX scale (flat beside)
+  1   +0.064 [+0.005, +0.134]  97%   (flat +0.063 [+0.005, +0.133]  97%)
+  2   +0.060 [+0.003, +0.129]  96%   (flat +0.059 [+0.002, +0.127]  96%)
+  5   +0.049 [-0.007, +0.114]  92%   (flat +0.047 [-0.008, +0.109]  92%)
+  and by bps on two tickets
+  1   +0.061 [+0.003, +0.131]  96%;  2  +0.055 [-0.002, +0.123]  94%;  5  +0.038 [-0.018, +0.099]  87%
+```
+
+**The VIX scale is the flat scale on average, and the hedge choice does
+not move with it.** Predictions 44 and 46 held on every clause. The
+shipped arm's shares are traded at a turnover-weighted VIX of 19.42
+against the tape's mean of 19.74, so its unit at k = 1 is 0.0232
+against 0.0239 flat, 2.9% under, and the same 19.4 on all five arms:
+the scale moves 13% of the flat cost between months and none between
+arms. The extra the shipped arm pays over sold-at is 0.00048 on the VIX
+scale against 0.00049 flat, so its breakeven to sold-at is 18.7 on the
+mean and 18.4 on the Sharpe against 18.1 and 18.0, and the sleeve's own
+mean is zero at 17.4 against 16.9; the hedge's breakeven sits a point
+past the sleeve's on either scale, and the ratio is 1.07 on both. At
+k = 1 the gap is +0.064 of Sharpe with the band +0.005 to +0.134, at 2
+it clears zero by 0.003, at 5 it holds it with the shipped arm ahead in
+92%; the no-cost ranking holds at k = 1, and at k = 5, where the flat
+charge had put the capped arm 0.001 ahead of the shipped one, the VIX
+scale puts the shipped arm back ahead, by 0.0001 (1.5825 against
+1.5824), which is to say they are the same arm at five basis points on
+either scale. At the sale's own anchor of 17.5 every k is 14% more
+cost and every breakeven 14% less; the ratios do not move.
+
+**The cost moves to the loud months, but the shares a crash month
+trades are traded before the crash.** Prediction 45 failed on four
+clauses of six. The shipped arm's VIX unit correlates +0.83 with the
+VIX the call was sold at, above even the vol charge's +0.75, and the
+spike months pay 1.15 times the rest per k against 0.79 per flat bp,
+their share of the total cost 11.5% against 8.1% (they are 10.1% of the
+months); the top months by cost are no longer March 2008 and the chop
+of 2013 to 2016 but December 2008, March 2009, April 2020, November
+2008 and April 2009, the months after a crash, with VIX averaging 38
+to 63 and the index back at the strike. The clauses that failed
+are the size. March 2020 pays 0.0345 per k against 0.0161 per flat bp,
+2.13 times where 2.5 to 3.5 was called for from a VIX that averaged
+57.7: 98% of the month's turnover is in its first ten trading days, at
+VIX 32 to 55, before the index was 20% under the strike and the delta
+was zero, so the month's turnover-weighted VIX is 42.7 and not 58, and
+at k = 5 March 2020 is -2.870, worse than -2.698 by 0.172, inside the
+0.15 to 0.30 called for. The correlation with the month's own P&L is
++0.16 and not negative, and the std at k = 5 is 0.6289, under the flat
+0.6306 and not over the no-cost 0.635: the loud months are the carry
+months, the sale is at a high vol and the month is paid for it, so a
+cost that scales with VIX takes most from the months the sleeve earns
+most and the std falls faster than it did flat, where the cost took
+from the chop months that earn their theta. Neither scale puts the cost
+on the month that loses. The flat one lands on the months the index
+crossed the strike and the VIX one on the months after the crash; March
+2020, where the hedge stops trading on the 16th, pays at k = 1 what 2.1
+flat bps would, and its 0.172 at k = 5 is 6% of the month.
+
+**On two tickets the exchange rate is ten and the stock cost can pick
+between hedges.** Prediction 47 held on every clause. Split, the spot
+move's part of the shipped arm's trade is 0.0234 a month per bp, the
+sold-at arm's turnover to a hundredth of a basis point, and the
+re-mark's part is the 0.00083 the last section measured; added, the two
+tickets are 0.0243 against 0.0239 netted, 0.00035 more, 0.42 of the
+re-mark's part, which is the share of the re-mark's trade the spot
+move's cancelled on the same day. So the extra a two-ticket desk pays
+over sold-at is 0.00084, the re-mark stock itself to 1%, and the
+exchange rate is 9.8 bps per hundredth of a vol point on two tickets
+against 16.7 on one, 10.1 against 16.1 on the capped arm and 10.5
+against 40.3 on sticky-plain, whose re-marks net the most. The shipped
+arm's breakeven to sold-at on two tickets is 10.7 bps on the mean and
+11.6 on the Sharpe, six points under the sleeve's own 16.6: on two
+tickets there is a cost on the stock, between 11 and 17 bps, at which
+the sleeve makes money and the sold-at hedge makes more of it, where on
+one ticket there was none. The band on the gap clears zero at 1 bp
+(+0.003 to +0.131) and holds it at 2 (-0.002), where on one ticket it
+cleared at 2 by 0.002, and at 5 bps the shipped arm is ahead by +0.038
+in 87% of draws; on two tickets at 20 bps the sold-at arm is the best
+of five and sticky-plain the worst, the one-ticket ranking inverted.
+The vol-point charge's 0.011, which the last section read as 10.9 bps
+on the re-mark stock and 18.3 on the extra turnover, is 10.9 on two
+tickets (10.8 on the measured extra) and 18.3 on one: both numbers were
+right, and the ticket is what picks.
+
+```
+the held plain arm between 0.02 and 0.05 (threshold in shares per option); 0.02 and 0.05 are the last section's
+                  re-marks  vol unit   flat     VIX    mean     std  Sharpe   worst  2020-03  March   months  breakeven
+                  a month    cost     per bp  per k                                           marks  differ   on mean
+sticky-plain        19.98    1.312   0.0237  0.0231   0.407  0.6503   2.166  -3.244   -3.244     20
+  held 0.02          2.64    0.138   0.0236  0.0230   0.404  0.6497   2.155  -3.194   -3.194      3     238     0.070
+  held 0.025         1.92    0.099   0.0236  0.0229   0.405  0.6549   2.143  -3.379   -3.379      1     238     0.108
+  held 0.03          1.50    0.077   0.0236  0.0229   0.400  0.6608   2.096  -3.379   -3.379      1     238     0.070
+  held 0.035         1.16    0.061   0.0236  0.0229   0.397  0.6622   2.078  -3.379   -3.379      1     238     0.048
+  held 0.04          0.91    0.048   0.0235  0.0229   0.398  0.6649   2.073  -3.379   -3.379      1     238     0.073
+  held 0.045         0.73    0.037   0.0235  0.0229   0.399  0.6586   2.100  -3.379   -3.379      1     238     0.133
+  held 0.05          0.61    0.029   0.0235  0.0228   0.400  0.6396   2.169  -2.697   -2.697      0     238     0.206
+the plain arm's March 2020 re-marks that moved the delta by over 0.01, against the mark of the day before:
+  Mar 5 0.013 (to 37.4), Mar 9 0.019 (40.7), Mar 10 0.011 (39.0), Mar 12 0.019 (48.6), Mar 13 0.048 (39.3); sold at 33.4
+```
+
+**Between 0.02 and 0.05 the held plain arm keeps one March mark, and
+that one is the worst March in the sleeve.** Prediction 48 failed on
+two clauses of four. The March re-marks do not go from three to none
+across the grid; they go from three at 0.02 to one at 0.025 and stay at
+one through 0.045, and the one is March 9, where the index was 11%
+under the strike, VIX 54, and the mark of 40.7 moved the delta by 0.048
+from the held 33.4 (0.019 from the day before's 37.7, which is why the
+plain arm's own moves do not show it as the largest). Held at 40.7 the
+arm has more stock than the sold-at hedge on every day of the fall that
+followed, 0.26 against 0.21 shares on the 10th and 0.12 against 0.07 on
+the 11th, before the index went to 11% and then 20% under the strike,
+and never takes the plain
+arm's 48.6 on the 12th, so it is at -3.379, worse than the plain arm's
+-3.244 and the 0.02 arm's -3.194, the same month at every threshold
+from 0.025 to 0.045 because the same single mark is taken. The clause
+that held is that the way to 0.05 is not monotone; what failed is where
+the marks go (0.05, not 0.03 to 0.04) and the Sharpe, which is not
+within 0.03 of the plain arm's 2.166 but falls to 2.096 at 0.03 and
+2.073 at 0.04 on a std of 0.665, the highest of any arm in this family,
+before it comes back to 2.169 at 0.05 on 0.640. The re-marks a month
+fall monotonically, 2.64 to 0.61, and the breakeven to sold-at on the
+mean does not, 0.070 at 0.02, 0.108 at 0.025, back to 0.048 at 0.035
+and 0.206 at 0.05. The reading sharpens the last section's: the cap is
+what makes March 2020 -2.70 and a threshold reaches it only where it has
+stopped re-marking that month, and in between, a threshold that keeps
+the first big mark of a crash and refuses the rest is the one hedge
+that is worse than taking every mark.
+
+```
+shipped minus sold-at, no cost, 2,000 draws, seed 0 / seed 1
+                     block 1 (plain)           block 2                   block 3                   block 6                   block 12
+seed 0               [+0.001, +0.152] 95.0%    [+0.008, +0.143] 96.9%    [+0.008, +0.140] 97.5%    [+0.013, +0.147] 97.7%    [+0.012, +0.141] 97.4%
+seed 1               [+0.002, +0.155] 95.3%    [+0.007, +0.142] 96.7%    [+0.009, +0.139] 97.5%    [+0.010, +0.146] 97.5%    [+0.012, +0.142] 97.8%
+width, seed 0 / 1     0.1518 / 0.1526           0.1348 / 0.1355           0.1318 / 0.1298           0.1341 / 0.1358           0.1289 / 0.1302
+  over nine seeds     0.1516 (sd 0.0019)        0.1345 (0.0030)           0.1309 (0.0024)           0.1356 (0.0020)           0.1301 (0.0015)
+low over nine seeds   +0.0001 (sd 0.0013)       +0.0067 (0.0019)          +0.0087 (0.0013)          +0.0097 (0.0015)          +0.0109 (0.0013)
+seeds of 9 with zero inside     4                   0                         0                         0                         0
+eight-capped minus sold-at, width over nine seeds
+                      0.1326 (0.0024)           0.1231 (0.0027)           0.1172 (0.0028)           0.1132 (0.0009)           0.0943 (0.0024)
+shipped minus sticky-plain
+                      0.3194 (0.0054)           0.3416 (0.0040)           0.3404 (0.0084)           0.3398 (0.0057)           0.3436 (0.0072)
+```
+
+**The second seed is the first to within what a seed moves it, and the
+band's clearing zero is the block's.** Predictions 49 and 50 held on
+every clause. On seed 1 the band on shipped minus sold-at is 0.1526
+wide plain and 0.1355 at a block of two, within 0.0008 of seed 0's at
+both and within 0.002 at every block, with the shipped arm ahead in
+97.5% of draws at block 3 on both seeds; blocks 2 and 3 are 0.1355 and
+0.1298 on seed 1, 0.1348 and 0.1318 on seed 0, and over nine seeds
+0.1345 and 0.1309 with a standard deviation of 0.003 and 0.002, so the
+0.0036 between them is one seed, where the 0.017 from the plain band to
+block 2 is six to nine. The eight-capped widths fall with the block on
+eight seeds of nine (seed 7 has block 6 over block 3 by 0.001) and on
+the nine-seed mean, 0.1326, 0.1231, 0.1172, 0.1132, 0.0943, each step
+at least the seed's standard deviation and the last eight times it. The low end of the shipped-minus-sold-at band is +0.0001
+plain over nine seeds with a standard deviation of 0.0013, so four
+seeds of nine have zero inside the plain band and five do not, and the
+plain band's holding zero is a coin flip over seeds; at a block of two
+the low is +0.0067 with a standard deviation
+of 0.0019, three and a half seed-deviations from zero, and no seed of
+nine at any block of two or more has zero inside. The lag-one reading
+of the last section stands on the nine-seed means, 0.1516 at one and
+0.1345 at two, and the block-3 width's 0.004 under block 2's is one
+seed's standard deviation. The point for the number quoted since the
+boundary section is that the 97% at block 3 is 97.1% over nine seeds
+with a range of 96.6 to 97.5 (the plain 95% is 94.0 to 95.4), and that
+whether the gap's band holds zero is decided by the block and not the
+draw: with no block it is the draw.
+
+What this does not establish. The VIX scale is one scale; a spread that
+scales with VIX is the sale's rule carried over, not a measurement of
+SPY's, and SPY's quoted spread in March 2020 widened by more than VIX
+over 20 on the days the hedge was not trading and less on the days it
+was; a tape of SPY's own spread by day would put the cost where it fell,
+and this section's finding that 98% of March's turnover is in its first
+ten days says the answer depends on those ten days' spreads and not the
+month's. The two-ticket cost charges the re-mark's trade and the spot
+move's as if they were executed apart on the same day; a desk that
+re-marks at the open and re-hedges at the close pays two tickets, and
+one that marks and hedges in one order pays one, and which one the
+sleeve's desk is was not a question the tape can answer. The fine grid
+on the held plain arm is between 0.02 and 0.05 in steps of 0.005, and
+the one March mark is kept from 0.025 to 0.045 because its move is
+0.048; a grid with 0.048 on it would have found the edge, and the
+finding that the held arm is worst with one mark is one month on one
+arm. The nine seeds are nine draws of the same 2,000 from the same 238
+months; they size the draw's noise and not the tape's, and a band that
+clears zero on every seed at a block of two is still a band on 238
+months whose gap's months anti-correlate at lag one, which is why it
+needs the block. Next: SPY's own spread by day, from the quotes, in
+place of VIX over 20, so the stock is charged what it cost; the ticket
+question put to the sale, since the sale and the first hedge are also
+one order or two; and the held plain arm on a grid that steps through
+0.048, with the day each threshold's last March mark is taken.
+Seventeen seconds of compute.
+
 ## Things to notice when comparing to the market
 
 
