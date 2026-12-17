@@ -383,11 +383,11 @@ window contains no 2008 and no March 2020, which inflates the volatility sleeve'
 Sharpe by 0.55 — all of it in the risk, almost none in the return the optimizer
 actually acted on.
 
-504 tests.
+512 tests.
 
 ```bash
 pip install -r requirements.txt
-python -m pytest -q                 # 525 passed
+python -m pytest -q                 # 533 passed
 
 # all of it together
 python multi_strategy.py            # allocate across the sleeves, the headline result
@@ -418,6 +418,7 @@ python -m sleeves.statarb.book_hedge_study # hedge every pair against the rest o
 python -m sleeves.statarb.reversal_hedge_study # hedge every pair against the cross-section's own reversal; sweep the sector cap
 python -m sleeves.statarb.position_hedge_study # the same hedge on only while the pair is, at two betas, and scaled by the factor's vol
 python -m sleeves.statarb.entry_hedge_study # the on-day ledger pair by pair, the hedge sized on the pair's own z-score, the vol scale on 5 and 10 days
+python -m sleeves.statarb.timing_signal_study # the reversal portfolio traded on the share of spreads that are wide, and the ranks across the halves
 python sleeves/statarb/screen_validity.py # the screen's 5% test rejects 15% of the time
 python sleeves/statarb/survivorship.py    # the bias priced instead of admitted
 python sleeves/statarb/walkforward.py     # refit the formation window, trade out of sample
@@ -565,6 +566,23 @@ both sides (gross +0.60% to −0.39%, net −0.72). A 5-day vol scale arrives
 sooner, at a lag of 3 days against 7, and overshoots more, 4.44 on 10 April
 2025 against 2.26, and its gross Sharpe is +0.34 because the bet it adds
 to the hedge was paid on that one day's sign, at a kurtosis of 36.
+Trade that timing signal as a position in the reversal portfolio itself and
+the factor the hedge sections were short is a trade when the book's spreads
+are wide and a loss when they are not: held, the portfolio is a gross
+Sharpe of +0.04 on the 944 days and −0.20 net of 5 bps on the half of its
+notional it turns over a day; long when the share of the 4,950 spreads
+beyond |z| 2.5 the day before is above its trailing year and short when
+below, it is +1.40 gross and +0.87 net, a hit rate of 55.5%, positive in
+every year, +1.68 on the 191 days before the span, with a 21-day block
+bootstrap's 5th percentile at +0.61 — the factor averages +18.7 bps a day
+on the top tercile of days by that share and −4.1 and −13.6 on the other
+two, an IC of +0.076 (t 2.3). The same-day share, which no position can
+hold, has an IC of −0.16: the day the reversal pays is the day the spreads
+close, which is the 0.16 loading seen from the other side. The gated hedge
+was short 0.15 of the factor on exactly the days this signal is long it.
+The ranks, meanwhile, do not hold: the Spearman between the first and
+second half's per-pair residual Sharpes across the 4,950 pairs is +0.01,
+and the first half's top decile averages the second half's mean.
 
 ### The volatility sleeve
 

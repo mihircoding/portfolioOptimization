@@ -1448,18 +1448,241 @@ is a bet on the next day's sign at four times the size, and the sign it got is n
 The per-pair ledger says the hedge moves no pair's rank and the tails are a normal's; what it does
 not say is whether the same 4,950 ranks hold from one half of the span to the other, which is the
 walk-forward section's question on this span and the next thing to read before any pair is called
-better than another. The loading-by-z table is a timing signal the sleeve has not traded: the
+better than another. (Read in the next section: the Spearman between the halves is +0.01 on the
+residual and +0.03 on the gross, and the first half's top decile averages the second half's mean.)
+The loading-by-z table is a timing signal the sleeve has not traded: the
 reversal portfolio's own return is −2.9 bps a day when the book's spreads are narrow and +11.9 when
 they are wide, so the cross-section's dispersion of z-scores, the share of pairs beyond 2.5 the day
 before, is a forecast of the factor that the pairs book is a noisy and expensive version of, and a
 position in the portfolio itself on that signal, with its 0.50 of turnover a day charged, would say
-whether there is a trade in it. The shapes were |z| over 2.0 and the beta refit on the shaped
+whether there is a trade in it. (Run in the next section: there is. The factor is a gross Sharpe of
++0.04 held and +1.40 held on the sign of that share, +0.87 net of 5 bps on 1.08 of turnover a day.)
+The shapes were |z| over 2.0 and the beta refit on the shaped
 regressor; a shape on the position's age, which is what the exit threshold makes |z| a proxy for,
 is not run and would say the same thing by the flat loading. The scale windows are three, and no
 window is a forecast; a scale that only ever shrinks the hedge, never enlarges it, would keep the
 quiet days' saving without the loud days' bet, and that is a different question from the one asked
 here. Nothing here moves the net: the raw book was +0.01 and every hedge this project has run has
 made it worse, the best of them, the 5-day scale at −0.23, on one day's sign.
+
+## Trade the reversal portfolio on the share of spreads that are wide, and find the factor the hedge was short is a Sharpe of 1.4 timed and 0.04 untimed
+
+Reproduce with: `python -m sleeves.statarb.timing_signal_study` (reads the scan and the universe tape
+from `results/` and `data/`; every pair's P&L and z-score is computed once, the arms are vector
+products on 944 days, about 45 seconds). Output: `results/timing_signal_study.json`.
+
+The last section pooled every on pair-day by the pair's own |z| the day before and found the loading
+flat and the factor's own return not: 0.162, 0.170 and 0.161 on the factor at |z| of 0.5–1.5,
+1.5–2.5 and over 2.5, and −2.9, +4.0 and +11.9 bps a day of the factor's return on those pair-days,
+against +4.2 on the span. It closed on that as a timing signal the sleeve had not traded — the share
+of the scan's pairs beyond 2.5 the day before as a forecast of the factor the pairs book is a noisy
+and expensive version of — and on the walk-forward question the ledger had not asked, whether the
+4,950 ranks hold from one half of the span to the other. Both run here. The loading-by-z table is
+rebuilt first, on the disjoint study's 200 random and 200 cross-sector draws in their sequence and
+over the whole scan, with no beta fit in the way: all 36 cells — the beta, the share of on-days, the
+pair's mean gross and the factor's mean return in each bin — are `entry_hedge_study.json`'s to the
+digit, with a largest gap of 0.0, and the scan ledger's mean gross Sharpe +0.0744, mean residual
+Sharpe +0.0483 and Spearman +0.9775 come back the same from the refit conditional betas, which is
+the check on the harness before anything new is read.
+
+The signal on day t is the share of the 4,950 pairs whose |z[t−1]| is over a threshold, at 2.0, 2.5
+and 3.0 (every pair has a z from the sixty-first day, so the count is the share times 4,950), the
+cross-sectional mean of |z[t−1]| as the version with no threshold, and the share of pairs holding a
+position, which is the book's own state and the thing the position-hedge section weighted the
+factor's return by ex post. z[t−1] is what the position on t was decided on, so each signal is known
+at the close before the day it is used. Each is read against its own trailing 250 days ending on the
+day itself, as a standardised value u and as a rank in the window, and the day-level sort — the
+factor's mean return by tercile of that rank, and the IC between u and the day's return — is the
+day-level version of the pair-day table. The arms are positions in the reversal portfolio itself,
+P&L p[t] f[t]: always long, which is the factor and the reference; the sign of u; u itself, clipped
+at ±3; a gate that is long when the rank is in its top tercile and flat otherwise; and 2·rank − 1,
+the sign with a slope. A unit position is the portfolio's full notional, long one and short one, and
+what it trades each day is the change in that notional summed over the names — the portfolio's own
+rebalancing while it is on and the whole notional at every change in p — charged 5 bps a unit, the
+sleeve's rate, on the 944 days from 28 March 2022. The rank stability is the scan ledger's per-pair
+gross and residual Sharpes on the first 472 days against the second.
+
+Nine predictions, written first. The factor itself has a gross Sharpe of +0.30 to +0.50, turns over
+0.45–0.55 a day and nets under +0.25 but over zero. The share beyond 2.5 averages 3–8% of pairs, has
+a lag-1 autocorrelation over 0.90 and flips the sign of u on under 10% of days. The top tercile of
+days by rank beats the bottom by 4–12 bps a day, the gap is positive at 2.0 and 3.0, and the IC is
++0.02 to +0.10. The gate at 2.5 is at least 0.15 of gross Sharpe over the factor, turns over under
+0.25 a day, nets more than the factor and breaks even past 5 bps. The sign arm is within 0.10 of the
+factor's gross Sharpe, turns over more than 0.50 a day and nets less than the factor. The linear
+arm's best day is 9 April 2025, its kurtosis is over the factor's and its gross Sharpe over the sign
+arm's. The gates at 2.0, 2.5 and 3.0 are within 0.15 of one another and the mean-|z| gate within
+0.15 of the 2.5 one. The gate's gross is positive in three of four years and 2025 is its best. The
+halves' Spearman is within ±0.10 of zero on the residual and the gross, and the first half's top
+decile averages within 0.15 of the second half's mean. One held, the ninth. Eight failed: one on an
+arithmetic slip, one on how fast the signal moves, two on the order of the arms, and four because
+the edge was larger than the ranges allowed for. The thing the predictions had as a modest edge on
+a positive factor is a large edge on a factor that has none.
+
+### The factor is a trade when the book's spreads are wide and a loss when they are not
+
+```
+   share of pairs with |z| > 2.5 the day before, 944 days from 28 March 2022, 5 bps a unit traded
+                               always long   sign of u   linear in u   top-tercile   2 rank - 1
+                               (the factor)               (clip 3)       gate
+   gross Sharpe                   +0.04        +1.40        +1.05         +0.97        +0.87
+   net Sharpe                     -0.20        +0.87        +0.59         +0.61        +0.36
+   gross return (span, sum)       +3.97%     +134.3%      +112.4%        +58.9%       +54.1%
+   net return (span, sum)        -19.6%       +83.4%       +63.7%        +37.0%       +22.6%
+   mean, bps a day                 +0.4        +14.2        +11.9          +6.2         +5.7
+   daily vol                      1.62%        1.61%        1.81%         1.02%        1.05%
+   hit rate, days with a position 47.4%        55.5%        55.5%         53.7%        53.0%
+   days on / days short           100% / 0%   100% / 60%   100% / 60%     33% / 0%    100% / 51%
+   turnover a day (notional)       0.498        1.077        1.032         0.463        0.668
+   position changes on the span      0          158          938           158          926
+   breakeven cost, bps a unit       0.8         13.2         11.5          13.5          8.6
+   excess kurtosis                  6.9          6.8         90.9          39.9         25.8
+   best day                      9 Apr 25     9 Apr 25     9 Apr 25      9 Apr 25     9 Apr 25
+   worst day                     3 Apr 25     6 Nov 24    11 Nov 24      6 Nov 24    12 May 25
+   gross / net Sharpe by year
+     2022 (from 28 March)      +0.20/-0.02  +1.49/+1.02  +1.23/+0.70   +1.19/+0.84  +1.41/+0.88
+     2023                      -0.14/-0.42  +2.09/+1.46  +0.91/+0.32   +1.32/+0.93  +1.15/+0.50
+     2024                      -0.36/-0.63  +1.25/+0.61  +0.63/+0.08   +0.35/-0.03  +0.27/-0.34
+     2025                      +0.37/+0.15  +1.01/+0.57  +1.37/+1.07   +1.07/+0.73  +0.81/+0.42
+
+   factor's return by tercile of the signal's trailing rank    bottom     middle      top
+   mean, bps a day                                              -4.1      -13.6      +18.7
+   days                                                         324        305        315
+   hit rate                                                     45%        44%        54%
+   ex post terciles of the share's own level                   -11.4       -7.9      +20.4
+   IC of u with the day's return  +0.076 (t 2.3); Spearman +0.067
+```
+
+The first prediction failed on an arithmetic slip that is worth owning: +3.97% over 944 days is 0.42
+bps a day, not 4.2, so the reversal portfolio's gross Sharpe on this span is +0.04 and not +0.4, and
+at 5 bps on the 0.498 of its notional it turns over a day — the one clause that held — it nets
+−0.20 with a breakeven of 0.8 bps. Held on its own, the factor the last four sections hedged is not
+a trade. Timed on the share of the book's spreads beyond 2.5, it is. The sign of u — long the
+portfolio when more pairs are wide than the trailing year's average, short when fewer — is a gross
+Sharpe of +1.40, +14.2 bps a day on the factor's own vol, with a hit rate of 55.5% on 944 days
+(a binomial z of 3.4), and it is +0.87 net: 1.077 of notional a day at 5 bps is 5.4 bps a day
+against the 14.2 it makes, and the breakeven is 13.2 bps a unit traded. The fifth prediction had the
+sign arm as the factor plus a short leg that earns nothing; the short leg is 60% of its days and the
+factor averages −4.1 bps on the bottom tercile and −13.6 on the middle, so being short it is most of
+the arm. The gate at 2.5 is +0.97 gross and +0.61 net on a third of the days, the fourth prediction's
+Sharpe and net and breakeven clauses holding by a wide margin and its turnover clause failing: 0.463
+a day, not under 0.25, since a third of the days at the portfolio's 0.5 is 0.17 and the 158 changes
+of position, each the full notional of 2, are the other 0.33. The day-level gap, +22.8 bps a day
+between the top and bottom tercile, is not the pair-day table's 14.8 diluted; it is larger, since the
+pair-day table mixes a wide pair on a quiet day with a wide pair on a day the whole cross-section has
+run apart, and the days when many spreads are wide at once are the days the reversal pays. The
+third prediction's IC clause held at +0.076, which is a t of 2.3 on 944 days and is, by the usual
+arithmetic, the whole result: a daily IC of 0.08 times √252 is a Sharpe of 1.3.
+
+### The threshold matters and the one with no threshold is the best of them
+
+```
+   signal, 944 days                    |z| > 2.0    |z| > 2.5    |z| > 3.0    mean |z|    share of pairs on
+   mean level                            13.5%        4.5%         1.3%        1.18          47.3%
+   lag-1 / lag-21 autocorrelation     0.84 / -0.05  0.80 / -0.05  0.71 / -0.04  0.86 / 0.02   0.98 / 0.23
+   sign flips, share of days             15.3%       16.8%        16.3%        17.0%          6.3%
+   top - bottom tercile, bps a day       +25.7       +22.8        +18.4        +38.9         +20.0
+   IC (t)                            +0.094 (2.9)  +0.076 (2.3)  +0.063 (2.0)  +0.086 (2.7)  +0.027 (0.8)
+   sign arm, gross / net Sharpe       +1.08/+0.57  +1.40/+0.87  +0.55/+0.03  +1.10/+0.56   +0.92/+0.57
+   gate, gross / net Sharpe           +0.74/+0.41  +0.97/+0.61  +0.59/+0.23  +1.42/+1.07   +0.65/+0.44
+   gate turnover a day                   0.430        0.463        0.459        0.443          0.265
+   gate by year, gross Sharpe     +1.70 +0.58 -0.04 +0.89  +1.19 +1.32 +0.35 +1.07  +1.60 +0.58 -0.04 +0.55  +2.03 +1.67 +1.01 +1.16  +0.76 +1.39 -0.84 +1.22
+```
+
+The seventh prediction failed by a factor of two and a half: the gates at 2.0, 2.5 and 3.0 are +0.74,
++0.97 and +0.59, a spread of 0.38, and the gate on the mean |z| is +1.42 gross and +1.07 net, the
+best arm in the study and 0.45 over the 2.5 one. The order is what a count does to a signal. At 3.0
+the share averages 1.3% of pairs, 66 of them, and its 5th percentile is two pairs, so the rank of a
+day is the rank of a handful of threshold crossings and the IC falls to +0.063; the mean |z| is the
+share beyond every threshold at once, moves a twentieth of its level a day, 0.06 on 1.18 (lag-1
+autocorrelation 0.86 against 0.71), and sorts the days at +38.9 bps between its top and bottom
+tercile. The share of pairs on, the book's own state, is the slowest signal of the five — a pair that
+entered stays in until the spread closes, so the share moves a hundredth a day, flips 6% of the time
+and its gate changes position 60 times against 158, which is the turnover the fourth prediction had
+in mind, 0.265 — and it is the weakest, IC +0.027, because what it counts is pairs between 0.5 and 2
+on their way out as much as pairs past 2 on their way in. That the factor made +7.48% weighted by
+the share on and −3.51% on the flat share, the position-hedge section's ex post ledger, is this
+signal's ex post sort (−16.1, +2.8, +14.5 bps by tercile of its level), and traded on its trailing
+rank it is a gate at +0.65. The eighth prediction's first clause held — the 2.5 gate is positive in
+all four years, +1.19, +1.32, +0.35 and +1.07 — and its second did not, since 2023 and not 2025 is
+its best year; 9 April 2025 is the best day of every arm in the table, and the sixth prediction held
+on that clause and on the kurtosis (90.9 for the linear arm, which is u at +2.30 on 9 April and the
+clip at 3 on 7 November 2024 doing what a linear position does) and failed on the third, +1.05
+against the sign arm's +1.40: a position proportional to u is largest on the days u is largest, and
+its worst day is 11 November 2024, the week after the election, when the share reached 28.7% of
+pairs and u 6.2.
+
+### What the same-day z would have said, and what the lagged one says anywhere else
+
+```
+   share beyond 2.5, sign arm, after the scoring
+   z read k days before the trade   k = 0 (same day)   1 (the study)    2        3        5        10
+     IC with the day's return           -0.164           +0.076       +0.056   +0.014   +0.045   +0.053
+     gross / net Sharpe              -1.68 / -2.19     +1.40 / +0.87  +1.03/+0.50  +0.21/-0.32  +0.65/+0.12  +0.84/+0.30
+   window the signal is read against   60 days      120 days     250 days (the study)    500 days
+     sign arm, gross / net            +1.01/+0.48  +1.07/+0.54      +1.40/+0.87         +0.80/+0.36
+     gate, gross / net                +0.77/+0.40  +0.94/+0.59      +0.97/+0.61         +0.81/+0.49
+   corr of u with the factor's own last 1 / 2 / 5 / 21 days    -0.16 / -0.21 / -0.24 / -0.19
+   factor's lag-1 autocorrelation -0.07; sign(-f[t-1]) alone, gross Sharpe +0.59
+   f on u and f[t-1] together: +10.5 bps a unit of u, -0.06 on f[t-1]
+   21-day block bootstrap, 2,000 resamples, 5th / 50th / 95th    sign +0.61 / +1.41 / +2.21 (0.4% below zero)
+                                                                 gate +0.21 / +0.98 / +1.64
+   sign arm without its 10 best days   gross +0.83 (those days are 47% of the sum)
+   the 191 days before the span, 24 June 2021 to 25 March 2022, 60-day window
+     sign arm gross +1.68, net +1.05, sum +36.7%, hit 54%; the factor held, -0.75
+```
+
+These were run after the predictions were scored and are read as such. The first row is the
+look-ahead check, and it is also the loading seen from the other side: the share of spreads wide on
+the day itself has an IC of −0.164 with the day's factor return, because the day the reversal pays
+is the day the spreads close, and a position on the same day's z would have been −1.68. The study's
+position is on z[t−1] and is +1.40; on z[t−2] it is +1.03, on z[t−3] +0.21, and at 5 and 10 days
++0.65 and +0.84, so the signal is not one day's and is not monotone in the lag either. Read against
+60, 120 or 500 days instead of 250 the sign arm is +1.01, +1.07 and +0.80 and the gate +0.77, +0.94
+and +0.81; 250 is the best window of the four and was the one chosen, which is the in-sample choice
+to hold against it. Part of the signal is the factor's own mean reversion: the share of wide spreads
+rises while the cross-section's winners keep winning, which is when the reversal loses, so u is
+−0.24 correlated with the factor's last five days, the factor's lag-1 autocorrelation is −0.07, and
+the sign of −f[t−1] alone is a Sharpe of +0.59; in a regression on both, u keeps +10.5 bps a unit
+and f[t−1] gets −0.06. This is the position-hedge section's "a loud three weeks is followed by more
+reversal" with the sign the right way round — that section's vol scale shorted more of the factor
+on those days and lost 1.4% on it. The bootstrap puts the sign arm's 5th percentile at +0.61 and
+the gate's at +0.21, 0.4% of resamples below zero; the ten best days are 47% of the sum and the
+Sharpe without them is +0.83; and the 191 days before the span, which no section has used for
+anything, read on a 60-day window the day before they were looked at, are +1.68 gross and +1.05 net
+while the factor held through them was −0.75. The two standard errors of a Sharpe on 944 days is
+1.03, and every one of the twenty timed arms in the study is positive gross and net.
+
+### The ranks do not hold from one half of the span to the other
+
+The ninth prediction held on every clause. Across the 4,950 pairs the Spearman between the first
+472 days' residual Sharpe and the second's is +0.009, between the gross ones +0.026, and between
+the first half's residual and the second half's gross +0.023. The first half's top decile by
+residual Sharpe averages +1.28 in the first half and +0.07 in the second, which is the second half's
+mean over all pairs, +0.07, to the hundredth; the bottom decile also averages +0.07 in the second;
+10% of the top decile is in the second half's top decile, which is what a decile is; and 2.1% of
+pairs are above two standard errors (1.46 on a half) in the first half, 2.0% in the second, and one
+pair, 0.02%, in both, where independence gives two. The last section's reading was that the per-pair Sharpes are a normal with the dispersion of
+noise; the halves say the same thing twice, with nothing carried between them.
+
+### What this does not settle
+
+The signal was chosen and the window with it before the run; the arm was chosen after, out of
+twenty-five, and the best of them, the mean-|z| gate at +1.42, is the one that was not predicted on.
+It is one span of 944 days and the pre-span 191 on a 100-name survivor universe, and a reversal
+portfolio on survivors is biased upward exactly where this signal is long — the losers that would
+have gone to zero are not in the tape — which the survivorship section bounded for the pairs and
+not for the factor. The factor is ten long and ten short of 100 names and trades half its notional
+a day, so 5 bps a unit is an assumption about a concentrated daily rebalance and not a measured
+cost, and the breakeven of 13 bps is the number that assumption has to be under. What the result
+says about the hedge sections is the sharpest thing in it: the gated hedge was short 0.148 of the
+factor on the days the pairs were on, those are the days the share of wide spreads is high, and
+those are the days the factor averages +18.7 bps — the hedge was short the factor on the days the
+book's own state said to be long it, and the +7.48% it took was this signal's. A hedge that sizes on
+the book's state, short when the share is low and flat or long when it is high, is the version of
+the four hedges this suggests and the one not run here. The timing arm on the pairs book itself —
+the book's gross is the factor's return times 0.15 on the on-days, so the book is a long position in
+the factor that turns on by itself — is the thing the sleeve has been trading at 5 bps a ticket all
+along, and the arm that holds the factor directly on the same signal is cheaper and larger.
 
 ## Stretch goals
 
